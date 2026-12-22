@@ -66,7 +66,20 @@ export const HudControls: React.FC<HudControlsProps> = ({
     <>
       <header className="hud-top">
         <div className="hud-brand">
-          <span className="hud-brand-title">{GIFT_CONTENT.siteTitle}</span>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', flexWrap: 'wrap' }}>
+            <span className="hud-brand-title">{GIFT_CONTENT.siteTitle}</span>
+            <span
+              style={{
+                fontFamily: 'var(--font-display)',
+                fontSize: '0.68rem',
+                letterSpacing: '0.2em',
+                color: 'rgba(232, 207, 160, 0.56)',
+                textTransform: 'uppercase',
+              }}
+            >
+              EDITION 01 / 01 · 2026.12.25
+            </span>
+          </div>
           <button
             type="button"
             className="hud-dots-btn"
@@ -89,7 +102,7 @@ export const HudControls: React.FC<HudControlsProps> = ({
             })}
             <span className="hud-dots-label">
               {allCardsRead
-                ? '✦ 已全數點亮'
+                ? '✦ 滿樹星光已點亮'
                 : `樹梢卡片 ${readCardIds.length}/${totalAuthorCards}`}
             </span>
           </button>
@@ -157,7 +170,7 @@ export const HudControls: React.FC<HudControlsProps> = ({
 
       <footer className="hud-bottom">
         <p className="hud-gesture-tip">
-          點選樹上閃爍的小卡片閱讀祝福 · 雙擊樹頂星星有彩蛋
+          每點亮一張卡片，樹就為妳更亮一分 · 雙擊樹頂星有彩蛋
         </p>
 
         <div className="hud-bottom-bar">

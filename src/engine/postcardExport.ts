@@ -42,7 +42,8 @@ function wrapLines(
 
 /**
  * Generates an editorial gallery-style 1080x1440 PNG keepsake postcard
- * combining the live 3D tree snapshot with a warm cotton-paper typography mat.
+ * combining the live 3D tree snapshot with a warm cotton-paper typography mat
+ * and limited-edition exhibition colophon.
  */
 export async function exportKeepsakePostcard(
   options: PostcardOptions
@@ -64,20 +65,18 @@ export async function exportKeepsakePostcard(
   ctx.lineWidth = 2;
   ctx.strokeRect(32, 32, W - 64, H - 64);
 
-  // 2. Artwork frame (upper 70%)
+  // 2. Artwork frame (upper 68%)
   const frameX = 64;
   const frameY = 64;
   const frameW = W - 128;
-  const frameH = 970;
+  const frameH = 956;
 
-  // Midnight gradient backdrop inside artwork window
   const bgGrad = ctx.createLinearGradient(0, frameY, 0, frameY + frameH);
   bgGrad.addColorStop(0, options.theme.bgTop);
   bgGrad.addColorStop(1, options.theme.bgBottom);
   ctx.fillStyle = bgGrad;
   ctx.fillRect(frameX, frameY, frameW, frameH);
 
-  // Draw live WebGL snapshot centered & cover-fitted without distortion
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
     const el = new Image();
     el.onload = () => resolve(el);
@@ -110,36 +109,47 @@ export async function exportKeepsakePostcard(
   ctx.restore();
 
   // Inner champagne hairline around artwork
-  ctx.strokeStyle = 'rgba(232, 207, 160, 0.35)';
+  ctx.strokeStyle = 'rgba(232, 207, 160, 0.34)';
   ctx.lineWidth = 1.5;
   ctx.strokeRect(frameX + 10, frameY + 10, frameW - 20, frameH - 20);
 
-  // 3. Editorial typography section (lower 30%)
+  // 3. Editorial exhibition typography section (lower 32%)
   ctx.fillStyle = '#a47c3b';
-  ctx.font = '500 22px "Cormorant Garamond", Georgia, serif';
+  ctx.font = '500 20px "Cormorant Garamond", Georgia, serif';
   ctx.textAlign = 'center';
-  ctx.fillText('✦   MERRY CHRISTMAS   ✦', W / 2, 1100);
+  ctx.fillText('✦   WINTER STARLIGHT  ·  MERRY CHRISTMAS   ✦', W / 2, 1084);
 
   ctx.fillStyle = '#2d2419';
   ctx.font = '400 32px "Noto Serif TC", Georgia, serif';
-  const lines = wrapLines(ctx, options.quote, frameW - 80, 3);
+  const lines = wrapLines(ctx, options.quote, frameW - 88, 3);
   lines.forEach((line, idx) => {
-    ctx.fillText(line, W / 2, 1168 + idx * 54);
+    ctx.fillText(line, W / 2, 1152 + idx * 52);
   });
 
   if (options.signature.trim()) {
     ctx.fillStyle = '#756248';
-    ctx.font = '400 24px "Noto Serif TC", Georgia, serif';
-    ctx.fillText(`— ${options.signature.trim()}`, W / 2, 1326);
+    ctx.font = '400 23px "Noto Serif TC", Georgia, serif';
+    ctx.fillText(`— ${options.signature.trim()}`, W / 2, 1308);
   }
 
-  ctx.fillStyle = 'rgba(130, 108, 76, 0.72)';
-  ctx.font = '400 18px "Cormorant Garamond", Georgia, serif';
-  ctx.fillText(options.footer, W / 2, 1380);
+  // Museum-grade limited edition colophon bar
+  ctx.strokeStyle = 'rgba(186, 146, 78, 0.28)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(frameX + 180, 1344);
+  ctx.lineTo(W - frameX - 180, 1344);
+  ctx.stroke();
 
-  // Trigger download
+  ctx.fillStyle = 'rgba(130, 108, 76, 0.78)';
+  ctx.font = '400 17px "Cormorant Garamond", Georgia, serif';
+  ctx.fillText(
+    `EDITION 01 / 01   ·   2026.12.25   ·   ${options.footer}`,
+    W / 2,
+    1378
+  );
+
   const link = document.createElement('a');
-  link.download = `winter-starlight-2026.png`;
+  link.download = `winter-starlight-edition-01-2026.png`;
   link.href = canvas.toDataURL('image/png');
   link.click();
 }
