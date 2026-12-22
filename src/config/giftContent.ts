@@ -25,8 +25,9 @@ export interface GiftContent {
     eyebrow: string;
     salutation: string;
     paragraphs: string[];
-    /** 信件左下角自訂寄信人署名（留空 '' 則隱藏） */
+    /** 信件左下角選填署名（留空 '' 則隱藏，維持簡潔留白） */
     senderName: string;
+    /** 信件右下角署名／結語（顯示於日期上方） */
     closing: string;
     dateLabel: string;
     enterTreeButton: string;
@@ -40,7 +41,9 @@ export interface GiftContent {
     message: string;
     signOff: string;
   };
-  /** 紀念明信片匯出時的預設落款 */
+  /** 尚未掛上心願時，匯出紀念明信片的預設祝福句 */
+  postcardDefaultQuote: string;
+  /** 紀念明信片匯出時的底部落款 */
   postcardFooter: string;
 }
 
@@ -59,9 +62,8 @@ export const GIFT_CONTENT: GiftContent = {
       '平常的妳總是在替世界打磨光影、比例與色彩，今晚換我把這片安靜的星光交給妳——不必趕進度，也不必思考任何構圖，只要慢慢看、慢慢收下就好。',
       '樹梢上還掛了幾張寫給妳的小卡片，每一顆微微發亮的光點裡，都藏著一句我想對妳說的話。',
     ],
-    // ↓ 在這裡改成你想顯示在信紙左下角的名字或暱稱（留空 '' 就不顯示）
-    senderName: 'From. 你的名字',
-    closing: '願妳的冬夜始終溫暖、明亮',
+    senderName: '',
+    closing: '青衫',
     dateLabel: '2026.12.25',
     enterTreeButton: '點亮這棵聖誕樹',
   },
@@ -116,7 +118,7 @@ export const GIFT_CONTENT: GiftContent = {
         '聖誕快樂。願今晚落下的每一片雪與每一點星光，都替妳把煩惱輕輕蓋住，只留下最純粹的開心與自在。',
         '如果妳現在剛好有什麼心願，不妨也寫下來，親手掛在這棵樹的樹梢上吧。',
       ],
-      signOff: '— 2026 聖誕夜',
+      signOff: '— 青衫 · 2026 聖誕夜',
     },
   ],
 
@@ -128,5 +130,6 @@ export const GIFT_CONTENT: GiftContent = {
     signOff: 'Merry Christmas, always.',
   },
 
+  postcardDefaultQuote: '願妳的冬夜始終溫暖、明亮',
   postcardFooter: 'WINTER STARLIGHT · 2026.12.25',
 };

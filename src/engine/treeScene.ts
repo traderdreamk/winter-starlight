@@ -33,7 +33,10 @@ const TREE_HEIGHT = 6.2;
 const TREE_BASE_RADIUS = 2.4;
 const BURST_POOL_SIZE = 320;
 
-const PARTICLE_VERTEX_SHADER = /* glsl */ `
+/**
+ * Crisp pinpoint vertex shader with true conical surface-area balance.
+ */
+const CRISP_VERTEX_SHADER = /* glsl */ `
   attribute float aSize;
   attribute float aPhase;
   attribute float aAlpha;
@@ -49,23 +52,25 @@ const PARTICLE_VERTEX_SHADER = /* glsl */ `
 
   void main() {
     vColor = aColor;
-    float twinkle = 0.76 + 0.24 * sin(uTime * 2.0 + aPhase);
+    float twinkle = 0.78 + 0.22 * sin(uTime * 2.1 + aPhase);
     vAlpha = aAlpha * twinkle;
 
     vec3 pos = position;
-    float sway = sin(uTime * 0.75 + aPhase * 0.5 + pos.y * 0.6) * 0.018;
+    float sway = sin(uTime * 0.7 + aPhase * 0.5 + pos.y * 0.6) * 0.014;
     pos.x += sway;
 
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     float dist = max(1.5, -mvPosition.z);
-    // Perspective-consistent sizing across mobile portrait, 1080p, and 4K displays
-    float heightFactor = max(620.0, uViewportHeight) * 0.00145;
-    gl_PointSize = clamp((aSize * heightFactor * uPixelRatio * uSizeScale) / dist, 2.5, 64.0);
+    float heightFactor = max(620.0, uViewportHeight) * 0.00115;
+    gl_PointSize = clamp((aSize * heightFactor * uPixelRatio * uSizeScale) / dist, 2.0, 26.0);
     gl_Position = projectionMatrix * mvPosition;
   }
 `;
 
-const PARTICLE_FRAGMENT_SHADER = /* glsl */ `
+/**
+ * Grounded velvet-pine foliage fragment shader (NormalBlending -> zero white blowout).
+ */
+const FOLIAGE_FRAGMENT_SHADER = /* glsl */ `
   varying vec3 vColor;
   varying float vAlpha;
 
@@ -74,11 +79,31 @@ const PARTICLE_FRAGMENT_SHADER = /* glsl */ `
     float d = length(uv);
     if (d > 0.5) discard;
 
-    // Lush editorial bokeh: crisp luminous center + smooth warm atmospheric halo
-    float softEdge = smoothstep(0.5, 0.05, d);
-    float hotCore = smoothstep(0.24, 0.0, d);
-    vec3 col = mix(vColor, vec3(1.0, 0.98, 0.92), hotCore * 0.52);
-    float alpha = (softEdge * 0.85 + hotCore * 0.35) * vAlpha;
+    // Crisp, sharp needle cluster dot with gentle anti-aliased edge
+    float disc = smoothstep(0.5, 0.16, d);
+    float sheen = smoothstep(0.28, 0.0, d) * 0.18;
+    vec3 col = vColor + vec3(sheen * 0.7, sheen * 0.85, sheen * 0.65);
+    gl_FragColor = vec4(col, disc * vAlpha);
+  }
+`;
+
+/**
+ * Razor-sharp jewel & starlight fragment shader (AdditiveBlending -> crisp glints, zero fuzzy blur).
+ */
+const SPARKLE_FRAGMENT_SHADER = /* glsl */ `
+  varying vec3 vColor;
+  varying float vAlpha;
+
+  void main() {
+    vec2 uv = gl_PointCoord - vec2(0.5);
+    float d = length(uv);
+    if (d > 0.5) discard;
+
+    // Tight crisp diamond pinpoint + restrained thin aura (no fuzzy cotton ball)
+    float pinpoint = smoothstep(0.26, 0.02, d);
+    float aura = pow(smoothstep(0.5, 0.05, d), 2.8) * 0.42;
+    vec3 col = mix(vColor, vec3(1.0, 0.98, 0.93), pinpoint * 0.65);
+    float alpha = (pinpoint * 0.92 + aura) * vAlpha;
 
     gl_FragColor = vec4(col, min(1.0, alpha));
   }
@@ -109,12 +134,12 @@ const SNOW_VERTEX_SHADER = /* glsl */ `
     pos.z += cos(uTime * 0.48 + aPhase * 1.3) * 0.22;
 
     float edgeFade = smoothstep(-0.5, 0.8, y) * smoothstep(ySpan - 0.5, ySpan - 2.2, y);
-    vAlpha = (0.36 + 0.34 * sin(uTime * 1.1 + aPhase)) * edgeFade;
+    vAlpha = (0.34 + 0.32 * sin(uTime * 1.1 + aPhase)) * edgeFade;
 
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     float dist = max(2.0, -mvPosition.z);
-    float heightFactor = max(620.0, uViewportHeight) * 0.00145;
-    gl_PointSize = clamp((aSize * heightFactor * uPixelRatio) / dist, 2.0, 30.0);
+    float heightFactor = max(620.0, uViewportHeight) * 0.00115;
+    gl_PointSize = clamp((aSize * heightFactor * uPixelRatio) / dist, 1.8, 16.0);
     gl_Position = projectionMatrix * mvPosition;
   }
 `;
@@ -134,9 +159,9 @@ function createSoftGlowTexture(): THREE.CanvasTexture {
       size / 2,
       size / 2
     );
-    grad.addColorStop(0, 'rgba(255, 250, 238, 1.0)');
-    grad.addColorStop(0.24, 'rgba(246, 222, 172, 0.56)');
-    grad.addColorStop(0.58, 'rgba(232, 194, 122, 0.14)');
+    grad.addColorStop(0, 'rgba(255, 250, 238, 0.95)');
+    grad.addColorStop(0.22, 'rgba(246, 222, 172, 0.48)');
+    grad.addColorStop(0.55, 'rgba(232, 194, 122, 0.12)');
     grad.addColorStop(1, 'rgba(232, 194, 122, 0.0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
@@ -161,8 +186,8 @@ function createFloorGlowTexture(): THREE.CanvasTexture {
       size / 2,
       size / 2
     );
-    grad.addColorStop(0, 'rgba(238, 210, 155, 0.28)');
-    grad.addColorStop(0.42, 'rgba(204, 168, 112, 0.10)');
+    grad.addColorStop(0, 'rgba(238, 210, 155, 0.24)');
+    grad.addColorStop(0.42, 'rgba(204, 168, 112, 0.08)');
     grad.addColorStop(1, 'rgba(10, 14, 24, 0.0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
@@ -221,14 +246,14 @@ export class StarlightTreeScene {
   private currentDpr: number;
   private viewportHeight: number;
 
-  // Performance monitor for silent mobile FPS safeguard
   private perfFrames = 0;
   private perfAccum = 0;
   private perfChecked = false;
 
   // Theme & uniforms
   private theme: ThemePalette = THEMES['champagne-gold'];
-  private treeMaterial!: THREE.ShaderMaterial;
+  private foliageMaterial!: THREE.ShaderMaterial;
+  private lightsMaterial!: THREE.ShaderMaterial;
   private ribbonMaterial!: THREE.ShaderMaterial;
   private reflectionMaterial!: THREE.ShaderMaterial;
   private snowMaterial!: THREE.ShaderMaterial;
@@ -251,11 +276,13 @@ export class StarlightTreeScene {
   private sharedHitGeo = new THREE.SphereGeometry(0.42, 8, 8);
   private sharedHitMat = new THREE.MeshBasicMaterial({ visible: false });
   private sharedCardGeo = new THREE.PlaneGeometry(0.24, 0.32);
-  private sharedWishGeo = new THREE.OctahedronGeometry(0.14, 0);
+  private sharedWishGeo = new THREE.OctahedronGeometry(0.13, 0);
 
-  // Tree geometry refs for color re-theming
-  private treeColorAttr!: THREE.BufferAttribute;
-  private treeKindArray!: Float32Array;
+  // Geometry color attributes for live theme switching
+  private foliageColorAttr!: THREE.BufferAttribute;
+  private foliageShadeArray!: Float32Array;
+  private lightsColorAttr!: THREE.BufferAttribute;
+  private lightsKindArray!: Float32Array;
   private ribbonColorAttr!: THREE.BufferAttribute;
   private reflectionColorAttr!: THREE.BufferAttribute;
 
@@ -272,8 +299,8 @@ export class StarlightTreeScene {
   private mode: 'intro' | 'tree' | 'focus' = 'intro';
   private yaw = 0.25;
   private targetYaw = 0.25;
-  private pitch = 0.1;
-  private targetPitch = 0.1;
+  private pitch = 0.08;
+  private targetPitch = 0.08;
   private distance = 11.4;
   private targetDistance = 11.4;
   private lookAtCurrent = new THREE.Vector3(0, 5.8, 0);
@@ -288,7 +315,6 @@ export class StarlightTreeScene {
   private pinchStartCamDist = 11.4;
   private lastStarTapTime = 0;
 
-  // Pre-allocated math helpers
   private readonly raycaster = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
   private readonly tempVec = new THREE.Vector3();
@@ -340,7 +366,8 @@ export class StarlightTreeScene {
     this.scene.add(this.treeGroup);
     this.treeGroup.add(this.ornamentGroup);
 
-    this.buildTreeParticles();
+    this.buildVelvetPineFoliage();
+    this.buildSparklingTreeLights();
     this.buildGoldenRibbon();
     this.buildTreeTopStar();
     this.buildFloorAndReflection();
@@ -388,7 +415,6 @@ export class StarlightTreeScene {
     this.mode = 'tree';
     this.targetDistance = this.getIdealTreeDistance();
     this.targetPitch = 0.08;
-    // Centered at y = 3.22 so both the top star halo and the mirror-ice base have generous breathing room
     this.lookAtTarget.set(0, 3.22, 0);
   }
 
@@ -495,7 +521,7 @@ export class StarlightTreeScene {
       const t = count <= 1 ? 0.5 : index / (count - 1);
       const y = 1.35 + t * 3.3;
       const heightRatio = y / TREE_HEIGHT;
-      const radius = (1 - heightRatio * 0.9) * TREE_BASE_RADIUS + 0.2;
+      const radius = (1 - heightRatio * 0.9) * TREE_BASE_RADIUS + 0.24;
       const theta = index * goldenAngle + 0.35;
 
       const x = Math.sin(theta) * radius;
@@ -510,7 +536,6 @@ export class StarlightTreeScene {
         side: THREE.DoubleSide,
       });
       const cardMesh = new THREE.Mesh(this.sharedCardGeo, cardMat);
-      cardMesh.lookAt(x * 2, y, z * 2);
       group.add(cardMesh);
 
       const isRead = readSet.has(card.id);
@@ -520,12 +545,12 @@ export class StarlightTreeScene {
           ? this.theme.readOrnamentHex
           : this.theme.unreadOrnamentHex,
         transparent: true,
-        opacity: isRead ? 0.32 : 0.62,
+        opacity: isRead ? 0.28 : 0.54,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
       const haloSprite = new THREE.Sprite(haloMat);
-      haloSprite.scale.set(0.64, 0.64, 1);
+      haloSprite.scale.set(0.58, 0.58, 1);
       group.add(haloSprite);
 
       const hitMesh = new THREE.Mesh(this.sharedHitGeo, this.sharedHitMat);
@@ -561,7 +586,7 @@ export class StarlightTreeScene {
       const t = (index + 0.5) / Math.max(4, wishes.length + 1);
       const y = 1.15 + Math.min(0.88, t) * 4.05;
       const heightRatio = y / TREE_HEIGHT;
-      const radius = (1 - heightRatio * 0.9) * TREE_BASE_RADIUS + 0.25;
+      const radius = (1 - heightRatio * 0.9) * TREE_BASE_RADIUS + 0.28;
       const theta = (index + 5.5) * goldenAngle;
 
       const x = Math.sin(theta) * radius;
@@ -580,12 +605,12 @@ export class StarlightTreeScene {
         map: this.glowTexture,
         color: this.theme.wishOrnamentHex,
         transparent: true,
-        opacity: 0.65,
+        opacity: 0.58,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
       const haloSprite = new THREE.Sprite(haloMat);
-      haloSprite.scale.set(0.62, 0.62, 1);
+      haloSprite.scale.set(0.54, 0.54, 1);
       group.add(haloSprite);
 
       const hitMesh = new THREE.Mesh(this.sharedHitGeo, this.sharedHitMat);
@@ -644,7 +669,7 @@ export class StarlightTreeScene {
       slot.vel.set(hx * 0.085, hy * 0.085, (Math.random() - 0.5) * 0.45);
       slot.life = 0;
       slot.maxLife = 2.4 + Math.random() * 0.8;
-      slot.size = 115 + Math.random() * 85;
+      slot.size = 56 + Math.random() * 44;
       slot.color.copy(i % 2 === 0 ? warmColor : goldColor);
     }
   }
@@ -674,53 +699,110 @@ export class StarlightTreeScene {
   }
 
   // --------------------------------------------------------------------------
-  // Scene Builders (Lush Bokeh Particle Tree — Mobile 60 FPS)
+  // Scene Builders: Layer 1 (Grounded Pine Foliage) + Layer 2 (Crisp Sparkles)
   // --------------------------------------------------------------------------
 
-  private buildTreeParticles(): void {
-    const count = this.isMobile ? 2800 : 5200;
+  private buildVelvetPineFoliage(): void {
+    const count = this.isMobile ? 2200 : 4200;
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
     const sizes = new Float32Array(count);
     const phases = new Float32Array(count);
     const alphas = new Float32Array(count);
-    this.treeKindArray = new Float32Array(count);
+    this.foliageShadeArray = new Float32Array(count);
 
     const tiers = 7;
 
     for (let i = 0; i < count; i++) {
-      const u = Math.pow(Math.random(), 0.85);
+      // True conical surface-area uniform sampling -> ZERO top-tip over-crowding!
+      const u = 1.0 - Math.sqrt(Math.random());
       const y = u * TREE_HEIGHT;
 
-      // Sculptural tiered pine bough flare
-      const tierWave = Math.sin(u * tiers * Math.PI) * 0.16 * (1 - u * 0.65);
-      const maxR = Math.max(0.06, (1 - u * 0.94) * TREE_BASE_RADIUS + tierWave);
+      const tierWave = Math.sin(u * tiers * Math.PI) * 0.18 * (1 - u * 0.55);
+      const maxR = Math.max(0.05, (1 - u * 0.95) * TREE_BASE_RADIUS + tierWave);
 
-      const rFrac = 0.2 + 0.8 * Math.pow(Math.random(), 0.42);
+      // Concentrate needles near sculpted outer boughs with subtle inner core
+      const rFrac = 0.25 + 0.75 * Math.pow(Math.random(), 0.38);
       const r = maxR * rFrac;
       const theta = Math.random() * Math.PI * 2;
-      const droop = rFrac * 0.17 * (1 - u * 0.65);
+      const droop = rFrac * 0.16 * (1 - u * 0.65);
+
+      positions[i * 3] = Math.cos(theta) * r;
+      positions[i * 3 + 1] = Math.max(0.08, y - droop);
+      positions[i * 3 + 2] = Math.sin(theta) * r;
+
+      // Slightly brighter tips on outer boughs for natural 3D depth
+      this.foliageShadeArray[i] = 0.62 + rFrac * 0.55;
+      sizes[i] = 28 + Math.random() * 24;
+      phases[i] = Math.random() * Math.PI * 2;
+      alphas[i] = 0.68 + Math.random() * 0.26;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    this.foliageColorAttr = new THREE.BufferAttribute(colors, 3);
+    geo.setAttribute('aColor', this.foliageColorAttr);
+    geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+    geo.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1));
+
+    this.foliageMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uPixelRatio: { value: this.currentDpr },
+        uViewportHeight: { value: this.viewportHeight },
+        uSizeScale: { value: this.isMobile ? 1.08 : 1.0 },
+      },
+      vertexShader: CRISP_VERTEX_SHADER,
+      fragmentShader: FOLIAGE_FRAGMENT_SHADER,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+    });
+
+    this.treeGroup.add(new THREE.Points(geo, this.foliageMaterial));
+  }
+
+  private buildSparklingTreeLights(): void {
+    const count = this.isMobile ? 1050 : 1950;
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    const phases = new Float32Array(count);
+    const alphas = new Float32Array(count);
+    this.lightsKindArray = new Float32Array(count);
+
+    const tiers = 7;
+
+    for (let i = 0; i < count; i++) {
+      // Surface-area uniform distribution so top sparkles stay razor-crisp and never wash out
+      const u = 1.0 - Math.sqrt(Math.random());
+      const y = u * TREE_HEIGHT;
+
+      const tierWave = Math.sin(u * tiers * Math.PI) * 0.18 * (1 - u * 0.55);
+      const maxR = Math.max(0.05, (1 - u * 0.95) * TREE_BASE_RADIUS + tierWave);
+
+      // Fairy lights sit crisply along the outer bough tips
+      const rFrac = 0.68 + 0.34 * Math.random();
+      const r = maxR * rFrac;
+      const theta = Math.random() * Math.PI * 2;
+      const droop = rFrac * 0.16 * (1 - u * 0.65);
 
       positions[i * 3] = Math.cos(theta) * r;
       positions[i * 3 + 1] = Math.max(0.08, y - droop);
       positions[i * 3 + 2] = Math.sin(theta) * r;
 
       const roll = Math.random();
-      if (roll < 0.5) {
-        // Lush velvet pine foliage volume
-        this.treeKindArray[i] = 0;
-        sizes[i] = 115 + Math.random() * 95;
-        alphas[i] = 0.46 + Math.random() * 0.3;
-      } else if (roll < 0.84) {
-        // Champagne gold starlight needles
-        this.treeKindArray[i] = 1;
-        sizes[i] = 78 + Math.random() * 72;
-        alphas[i] = 0.62 + Math.random() * 0.34;
+      if (roll < 0.72) {
+        // Fine diamond champagne starlight
+        this.lightsKindArray[i] = 0;
+        sizes[i] = 24 + Math.random() * 24;
+        alphas[i] = 0.56 + Math.random() * 0.34;
       } else {
-        // Warm candlelight bokeh orbs
-        this.treeKindArray[i] = 2;
-        sizes[i] = 140 + Math.random() * 115;
-        alphas[i] = 0.72 + Math.random() * 0.28;
+        // Warm candlelight accent jewels
+        this.lightsKindArray[i] = 1;
+        sizes[i] = 44 + Math.random() * 34;
+        alphas[i] = 0.64 + Math.random() * 0.3;
       }
 
       phases[i] = Math.random() * Math.PI * 2;
@@ -728,77 +810,84 @@ export class StarlightTreeScene {
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    this.treeColorAttr = new THREE.BufferAttribute(colors, 3);
-    geo.setAttribute('aColor', this.treeColorAttr);
+    this.lightsColorAttr = new THREE.BufferAttribute(colors, 3);
+    geo.setAttribute('aColor', this.lightsColorAttr);
     geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
     geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
     geo.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1));
 
     this.refreshTreeColors();
 
-    this.treeMaterial = new THREE.ShaderMaterial({
+    this.lightsMaterial = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
         uPixelRatio: { value: this.currentDpr },
         uViewportHeight: { value: this.viewportHeight },
-        uSizeScale: { value: this.isMobile ? 1.12 : 1.0 },
+        uSizeScale: { value: this.isMobile ? 1.06 : 1.0 },
       },
-      vertexShader: PARTICLE_VERTEX_SHADER,
-      fragmentShader: PARTICLE_FRAGMENT_SHADER,
+      vertexShader: CRISP_VERTEX_SHADER,
+      fragmentShader: SPARKLE_FRAGMENT_SHADER,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
 
-    this.treeGroup.add(new THREE.Points(geo, this.treeMaterial));
+    this.treeGroup.add(new THREE.Points(geo, this.lightsMaterial));
   }
 
   private refreshTreeColors(): void {
-    const arr = this.treeColorAttr.array as Float32Array;
-    const count = this.treeKindArray.length;
-    for (let i = 0; i < count; i++) {
-      const kind = this.treeKindArray[i];
+    const fArr = this.foliageColorAttr.array as Float32Array;
+    for (let i = 0; i < this.foliageShadeArray.length; i++) {
+      const shade = this.foliageShadeArray[i];
+      fArr[i * 3] = Math.min(1, this.theme.treeCoreRgb[0] * shade);
+      fArr[i * 3 + 1] = Math.min(1, this.theme.treeCoreRgb[1] * shade);
+      fArr[i * 3 + 2] = Math.min(1, this.theme.treeCoreRgb[2] * shade);
+    }
+    this.foliageColorAttr.needsUpdate = true;
+
+    const lArr = this.lightsColorAttr.array as Float32Array;
+    for (let i = 0; i < this.lightsKindArray.length; i++) {
       const rgb =
-        kind === 0
-          ? this.theme.treeCoreRgb
-          : kind === 1
+        this.lightsKindArray[i] === 0
           ? this.theme.treeGoldRgb
           : this.theme.treeWarmRgb;
-      const jitter = 0.9 + Math.random() * 0.16;
-      arr[i * 3] = Math.min(1, rgb[0] * jitter);
-      arr[i * 3 + 1] = Math.min(1, rgb[1] * jitter);
-      arr[i * 3 + 2] = Math.min(1, rgb[2] * jitter);
+      const jitter = 0.9 + Math.random() * 0.14;
+      lArr[i * 3] = Math.min(1, rgb[0] * jitter);
+      lArr[i * 3 + 1] = Math.min(1, rgb[1] * jitter);
+      lArr[i * 3 + 2] = Math.min(1, rgb[2] * jitter);
     }
-    this.treeColorAttr.needsUpdate = true;
+    this.lightsColorAttr.needsUpdate = true;
   }
 
   private buildGoldenRibbon(): void {
-    const count = this.isMobile ? 480 : 920;
+    const count = this.isMobile ? 420 : 780;
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
     const sizes = new Float32Array(count);
     const phases = new Float32Array(count);
     const alphas = new Float32Array(count);
 
-    const turns = 4.8;
+    const turns = 4.6;
     for (let i = 0; i < count; i++) {
-      const t = i / (count - 1);
-      const y = 0.25 + t * (TREE_HEIGHT - 0.32);
-      const r = (1 - t * 0.94) * (TREE_BASE_RADIUS + 0.15);
+      // Slightly sparser near the narrow tip so the ribbon stays delicate all the way up
+      const t = 1.0 - Math.pow(1.0 - i / (count - 1), 0.78);
+      const y = 0.25 + t * (TREE_HEIGHT - 0.35);
+      const r = (1 - t * 0.94) * (TREE_BASE_RADIUS + 0.16);
       const theta = t * Math.PI * 2 * turns;
 
-      const spread = (Math.random() - 0.5) * 0.13;
+      const spread = (Math.random() - 0.5) * 0.08;
       positions[i * 3] = Math.cos(theta) * (r + spread);
-      positions[i * 3 + 1] = y + (Math.random() - 0.5) * 0.08;
+      positions[i * 3 + 1] = y + (Math.random() - 0.5) * 0.05;
       positions[i * 3 + 2] = Math.sin(theta) * (r + spread);
 
       colors[i * 3] = this.theme.ribbonRgb[0];
       colors[i * 3 + 1] = this.theme.ribbonRgb[1];
       colors[i * 3 + 2] = this.theme.ribbonRgb[2];
 
-      sizes[i] = 75 + Math.random() * 75;
+      sizes[i] = 22 + Math.random() * 20;
       phases[i] = t * 14 + Math.random() * 2;
-      alphas[i] = 0.58 + 0.38 * (1 - Math.abs(spread) * 5);
+      // Gently taper alpha near top tip to keep silhouette super crisp
+      alphas[i] = (0.48 + 0.32 * (1 - Math.abs(spread) * 8)) * (1 - t * 0.35);
     }
 
     const geo = new THREE.BufferGeometry();
@@ -814,10 +903,10 @@ export class StarlightTreeScene {
         uTime: { value: 0 },
         uPixelRatio: { value: this.currentDpr },
         uViewportHeight: { value: this.viewportHeight },
-        uSizeScale: { value: this.isMobile ? 1.08 : 1.0 },
+        uSizeScale: { value: this.isMobile ? 1.05 : 1.0 },
       },
-      vertexShader: PARTICLE_VERTEX_SHADER,
-      fragmentShader: PARTICLE_FRAGMENT_SHADER,
+      vertexShader: CRISP_VERTEX_SHADER,
+      fragmentShader: SPARKLE_FRAGMENT_SHADER,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -841,19 +930,19 @@ export class StarlightTreeScene {
       new THREE.OctahedronGeometry(0.14, 0),
       this.starMaterial
     );
-    verticalSpike.scale.set(0.5, 2.2, 0.5);
+    verticalSpike.scale.set(0.48, 2.2, 0.48);
 
     const horizontalSpike = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.14, 0),
       this.starMaterial
     );
-    horizontalSpike.scale.set(1.9, 0.45, 0.45);
+    horizontalSpike.scale.set(1.9, 0.44, 0.44);
 
     const depthSpike = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.14, 0),
       this.starMaterial
     );
-    depthSpike.scale.set(0.45, 0.45, 1.9);
+    depthSpike.scale.set(0.44, 0.44, 1.9);
 
     this.starGroup.add(verticalSpike, horizontalSpike, depthSpike);
 
@@ -865,12 +954,12 @@ export class StarlightTreeScene {
         this.theme.starRgb[2]
       ),
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.78,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     this.starHalo = new THREE.Sprite(haloMat);
-    this.starHalo.scale.set(1.35, 1.35, 1);
+    this.starHalo.scale.set(1.25, 1.25, 1);
     this.starGroup.add(this.starHalo);
 
     this.starHitMesh = new THREE.Mesh(
@@ -888,7 +977,7 @@ export class StarlightTreeScene {
     const floorMat = new THREE.MeshBasicMaterial({
       map: this.floorTexture,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.85,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -897,7 +986,7 @@ export class StarlightTreeScene {
     this.floorMesh.position.y = -0.02;
     this.treeGroup.add(this.floorMesh);
 
-    const count = this.isMobile ? 180 : 380;
+    const count = this.isMobile ? 160 : 320;
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
     const sizes = new Float32Array(count);
@@ -906,9 +995,9 @@ export class StarlightTreeScene {
 
     for (let i = 0; i < count; i++) {
       const u = Math.pow(Math.random(), 1.25);
-      const y = -0.14 - u * 2.2;
+      const y = -0.14 - u * 2.1;
       const r =
-        (1 - u * 0.72) * TREE_BASE_RADIUS * (0.35 + Math.random() * 0.68);
+        (1 - u * 0.72) * TREE_BASE_RADIUS * (0.35 + Math.random() * 0.65);
       const theta = Math.random() * Math.PI * 2;
 
       positions[i * 3] = Math.cos(theta) * r;
@@ -919,9 +1008,9 @@ export class StarlightTreeScene {
       colors[i * 3 + 1] = this.theme.treeGoldRgb[1];
       colors[i * 3 + 2] = this.theme.treeGoldRgb[2];
 
-      sizes[i] = 85 + Math.random() * 85;
+      sizes[i] = 28 + Math.random() * 28;
       phases[i] = Math.random() * Math.PI * 2;
-      alphas[i] = (1 - u) * 0.24;
+      alphas[i] = (1 - u) * 0.28;
     }
 
     const geo = new THREE.BufferGeometry();
@@ -939,8 +1028,8 @@ export class StarlightTreeScene {
         uViewportHeight: { value: this.viewportHeight },
         uSizeScale: { value: 1.0 },
       },
-      vertexShader: PARTICLE_VERTEX_SHADER,
-      fragmentShader: PARTICLE_FRAGMENT_SHADER,
+      vertexShader: CRISP_VERTEX_SHADER,
+      fragmentShader: SPARKLE_FRAGMENT_SHADER,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -950,7 +1039,7 @@ export class StarlightTreeScene {
   }
 
   private buildSnowfall(): void {
-    const count = this.isMobile ? 280 : 520;
+    const count = this.isMobile ? 260 : 480;
     const positions = new Float32Array(count * 3);
     const sizes = new Float32Array(count);
     const phases = new Float32Array(count);
@@ -962,7 +1051,7 @@ export class StarlightTreeScene {
       positions[i * 3 + 1] = Math.random() * heightSpan;
       positions[i * 3 + 2] = (Math.random() - 0.5) * 18;
 
-      sizes[i] = 36 + Math.random() * 68;
+      sizes[i] = 18 + Math.random() * 34;
       phases[i] = Math.random() * Math.PI * 2;
       speeds[i] = 0.22 + Math.random() * 0.36;
     }
@@ -988,7 +1077,7 @@ export class StarlightTreeScene {
         },
       },
       vertexShader: SNOW_VERTEX_SHADER,
-      fragmentShader: PARTICLE_FRAGMENT_SHADER,
+      fragmentShader: SPARKLE_FRAGMENT_SHADER,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -1010,7 +1099,7 @@ export class StarlightTreeScene {
         vel: new THREE.Vector3(),
         life: 99,
         maxLife: 1,
-        size: 110,
+        size: 55,
         color: new THREE.Color(1, 0.9, 0.7),
       });
       this.burstAlphas[i] = 0;
@@ -1046,8 +1135,8 @@ export class StarlightTreeScene {
         uViewportHeight: { value: this.viewportHeight },
         uSizeScale: { value: 1.0 },
       },
-      vertexShader: PARTICLE_VERTEX_SHADER,
-      fragmentShader: PARTICLE_FRAGMENT_SHADER,
+      vertexShader: CRISP_VERTEX_SHADER,
+      fragmentShader: SPARKLE_FRAGMENT_SHADER,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -1102,7 +1191,7 @@ export class StarlightTreeScene {
         kind === 'wish'
           ? 1.5 + Math.random() * 0.7
           : 2.1 + Math.random() * 0.9;
-      slot.size = 95 + Math.random() * 95;
+      slot.size = 44 + Math.random() * 44;
       slot.color.copy(i % 2 === 0 ? colA : colB);
     }
   }
@@ -1133,7 +1222,8 @@ export class StarlightTreeScene {
       }
     }
 
-    this.treeMaterial.uniforms.uTime.value = elapsed;
+    this.foliageMaterial.uniforms.uTime.value = elapsed;
+    this.lightsMaterial.uniforms.uTime.value = elapsed;
     this.ribbonMaterial.uniforms.uTime.value = elapsed;
     this.reflectionMaterial.uniforms.uTime.value = elapsed;
     this.snowMaterial.uniforms.uTime.value = elapsed;
@@ -1158,22 +1248,27 @@ export class StarlightTreeScene {
     this.camera.lookAt(this.lookAtCurrent);
 
     this.starGroup.rotation.y = elapsed * 0.45;
-    const starPulse = 1.28 + 0.18 * Math.sin(elapsed * 2.2);
+    const starPulse = 1.2 + 0.16 * Math.sin(elapsed * 2.2);
     this.starHalo.scale.set(starPulse, starPulse, 1);
 
+    // Keep hanging cards gracefully facing camera so none ever turn into thin edges
     for (let i = 0; i < this.authorOrnaments.length; i++) {
       const node = this.authorOrnaments[i];
       node.group.position.y =
         node.basePos.y + Math.sin(elapsed * 1.4 + node.swayPhase) * 0.032;
-      node.cardMesh.rotation.z = Math.sin(elapsed * 1.1 + node.swayPhase) * 0.06;
+      node.cardMesh.rotation.set(
+        0,
+        this.yaw,
+        Math.sin(elapsed * 1.1 + node.swayPhase) * 0.06
+      );
       if (!node.isRead) {
-        const pulse = 0.62 + 0.14 * Math.sin(elapsed * 2.8 + node.swayPhase);
+        const pulse = 0.56 + 0.12 * Math.sin(elapsed * 2.8 + node.swayPhase);
         node.haloSprite.scale.set(pulse, pulse, 1);
         node.haloSprite.material.opacity =
-          0.46 + 0.22 * Math.sin(elapsed * 2.8 + node.swayPhase);
+          0.42 + 0.2 * Math.sin(elapsed * 2.8 + node.swayPhase);
       } else {
-        node.haloSprite.scale.set(0.52, 0.52, 1);
-        node.haloSprite.material.opacity = 0.3;
+        node.haloSprite.scale.set(0.46, 0.46, 1);
+        node.haloSprite.material.opacity = 0.26;
       }
     }
 
@@ -1182,7 +1277,7 @@ export class StarlightTreeScene {
       node.group.position.y =
         node.basePos.y + Math.sin(elapsed * 1.6 + node.swayPhase) * 0.036;
       node.cardMesh.rotation.y = elapsed * 0.8 + node.swayPhase;
-      const pulse = 0.56 + 0.12 * Math.sin(elapsed * 2.2 + node.swayPhase);
+      const pulse = 0.52 + 0.12 * Math.sin(elapsed * 2.2 + node.swayPhase);
       node.haloSprite.scale.set(pulse, pulse, 1);
     }
 
@@ -1223,7 +1318,8 @@ export class StarlightTreeScene {
 
   private syncViewportUniforms(): void {
     const mats = [
-      this.treeMaterial,
+      this.foliageMaterial,
+      this.lightsMaterial,
       this.ribbonMaterial,
       this.reflectionMaterial,
       this.snowMaterial,
@@ -1234,10 +1330,6 @@ export class StarlightTreeScene {
       m.uniforms.uViewportHeight.value = this.viewportHeight;
     }
   }
-
-  // --------------------------------------------------------------------------
-  // Unified Touch & Mouse Interaction
-  // --------------------------------------------------------------------------
 
   private handleResize = (): void => {
     const width = this.container.clientWidth || window.innerWidth;

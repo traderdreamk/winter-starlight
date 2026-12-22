@@ -52,17 +52,14 @@ export const App: React.FC = () => {
     }, 2800);
   }, []);
 
-  const markCardAsRead = useCallback(
-    (cardId: string) => {
-      setReadCardIds((prev) => {
-        if (prev.includes(cardId)) return prev;
-        const next = [...prev, cardId];
-        saveReadCardIds(next);
-        return next;
-      });
-    },
-    []
-  );
+  const markCardAsRead = useCallback((cardId: string) => {
+    setReadCardIds((prev) => {
+      if (prev.includes(cardId)) return prev;
+      const next = [...prev, cardId];
+      saveReadCardIds(next);
+      return next;
+    });
+  }, []);
 
   const openAuthorCardByIndex = useCallback(
     (index: number) => {
@@ -112,7 +109,6 @@ export const App: React.FC = () => {
     [openAuthorCardByIndex, showToast]
   );
 
-  // Initialize Three.js scene and audio engine once
   useEffect(() => {
     const host = canvasHostRef.current;
     if (!host) return;
@@ -138,12 +134,10 @@ export const App: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sync read state to 3D ornament halos
   useEffect(() => {
     sceneRef.current?.updateReadCards(readCardIds);
   }, [readCardIds]);
 
-  // Sync theme to CSS variables & Three.js shaders
   useEffect(() => {
     const theme = THEMES[themeId];
     const root = document.documentElement;
@@ -162,7 +156,6 @@ export const App: React.FC = () => {
     setActiveModal(null);
     sceneRef.current?.clearFocus();
 
-    // If all author cards were just read for the first time, unveil the hidden finale!
     if (allCardsRead && !hasTriggeredFinale) {
       setHasTriggeredFinale(true);
       window.setTimeout(() => {
@@ -242,8 +235,9 @@ export const App: React.FC = () => {
       const dataUrl = sceneRef.current.captureFrameDataUrl();
       const latestWish = wishes[wishes.length - 1];
       const quote =
-        latestWish?.text || GIFT_CONTENT.openingLetter.closing;
-      const signature = latestWish?.signature || '';
+        latestWish?.text || GIFT_CONTENT.postcardDefaultQuote;
+      const signature =
+        latestWish?.signature || GIFT_CONTENT.openingLetter.closing;
 
       await exportKeepsakePostcard({
         treeImageDataUrl: dataUrl,
