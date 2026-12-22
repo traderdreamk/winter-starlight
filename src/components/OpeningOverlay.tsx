@@ -14,7 +14,7 @@ export const OpeningOverlay: React.FC<OpeningOverlayProps> = ({
 }) => {
   const [revealedCount, setRevealedCount] = useState(0);
   const { openingLetter } = GIFT_CONTENT;
-  const totalSteps = openingLetter.paragraphs.length + 2; // salutation + paragraphs + closing
+  const totalSteps = openingLetter.paragraphs.length + 2;
 
   useEffect(() => {
     if (stage !== 'letter') {
@@ -112,9 +112,18 @@ export const OpeningOverlay: React.FC<OpeningOverlayProps> = ({
               revealedCount >= totalSteps ? 'is-visible' : ''
             }`}
           >
-            <div className="paper-signoff-block">
-              <p className="paper-closing">{openingLetter.closing}</p>
-              <p className="paper-date">{openingLetter.dateLabel}</p>
+            <div className="paper-footer-meta">
+              <div className="paper-sender-block">
+                {openingLetter.senderName.trim() && (
+                  <p className="paper-sender-name">
+                    {openingLetter.senderName}
+                  </p>
+                )}
+              </div>
+              <div className="paper-signoff-block">
+                <p className="paper-closing">{openingLetter.closing}</p>
+                <p className="paper-date">{openingLetter.dateLabel}</p>
+              </div>
             </div>
 
             <button
@@ -135,7 +144,11 @@ export const OpeningOverlay: React.FC<OpeningOverlayProps> = ({
                 strokeWidth="1.4"
                 aria-hidden="true"
               >
-                <path d="M4 10h12M11 5l5 5-5 5" strokeLinecap="round" strokeLinejoin="round" />
+                <path
+                  d="M4 10h12M11 5l5 5-5 5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
               </svg>
             </button>
           </footer>

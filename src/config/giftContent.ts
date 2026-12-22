@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- *  《星夜寄語》專屬文案設定檔（所有你想對她說的話都在這裡修改）
+ *  《星夜寄語》專屬文案設定檔（所有你想對她說的話與署名都在這裡修改）
  *  改完後存檔，用 GitHub Desktop Commit -> Push，約 1 分鐘即可同步更新網頁。
  * ============================================================================
  */
@@ -25,6 +25,8 @@ export interface GiftContent {
     eyebrow: string;
     salutation: string;
     paragraphs: string[];
+    /** 信件左下角自訂寄信人署名（留空 '' 則隱藏） */
+    senderName: string;
     closing: string;
     dateLabel: string;
     enterTreeButton: string;
@@ -57,6 +59,8 @@ export const GIFT_CONTENT: GiftContent = {
       '平常的妳總是在替世界打磨光影、比例與色彩，今晚換我把這片安靜的星光交給妳——不必趕進度，也不必思考任何構圖，只要慢慢看、慢慢收下就好。',
       '樹梢上還掛了幾張寫給妳的小卡片，每一顆微微發亮的光點裡，都藏著一句我想對妳說的話。',
     ],
+    // ↓ 在這裡改成你想顯示在信紙左下角的名字或暱稱（留空 '' 就不顯示）
+    senderName: 'From. 你的名字',
     closing: '願妳的冬夜始終溫暖、明亮',
     dateLabel: '2026.12.25',
     enterTreeButton: '點亮這棵聖誕樹',

@@ -162,7 +162,6 @@ body,
   max-height: calc(100dvh - 44px);
   overflow-y: auto;
   background-color: var(--paper-bg);
-  /* Subtle procedural cotton-paper fiber texture */
   background-image: radial-gradient(
       rgba(164, 134, 88, 0.055) 1px,
       transparent 0
@@ -274,8 +273,29 @@ body,
     transform 0.8s var(--ease-editorial);
 }
 
+.paper-footer-meta {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.paper-sender-block {
+  text-align: left;
+}
+
+.paper-sender-name {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 0.92rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--paper-ink);
+}
+
 .paper-signoff-block {
   text-align: right;
+  margin-left: auto;
 }
 
 .paper-closing {
@@ -839,5 +859,10 @@ body,
   }
   .hud-gesture-tip {
     font-size: 0.7rem;
+  }
+  .paper-footer-meta {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
   }
 }
