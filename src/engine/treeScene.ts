@@ -13,6 +13,7 @@ interface OrnamentNode {
   id: string;
   group: THREE.Group;
   cardMesh: THREE.Mesh;
+  threadLine?: THREE.Line;
   haloSprite: THREE.Sprite;
   hitMesh: THREE.Mesh;
   basePos: THREE.Vector3;
@@ -29,13 +30,17 @@ interface BurstParticle {
   color: THREE.Color;
 }
 
-interface ShootingStarState {
+interface MeteorState {
   active: boolean;
   progress: number;
   duration: number;
   nextSpawn: number;
   start: THREE.Vector3;
   end: THREE.Vector3;
+  tailLen: number;
+  width: number;
+  brightness: number;
+  color: THREE.Color;
 }
 
 const TREE_BASE_Y = 0.78;
@@ -45,7 +50,7 @@ const TREE_BASE_RADIUS = 2.45;
 const BURST_POOL_SIZE = 320;
 
 // ============================================================================
-// Custom GLSL Shaders (Zero low-poly primitives, pure luxury light-art)
+// Custom GLSL Shaders (Seamless Milky Way, Dual Starfield, Meteor Shower & Tree)
 // ============================================================================
 
 const SKY_DOME_VERTEX = /* glsl */ `
@@ -56,59 +61,80 @@ const SKY_DOME_VERTEX = /* glsl */ `
   }
 `;
 
+/** Seamless 3D procedural midnight sky + luminous Milky Way stardust veil (zero atan seam) */
 const SKY_DOME_FRAGMENT = /* glsl */ `
   uniform vec3 uZenithColor;
   uniform vec3 uHorizonColor;
   uniform vec3 uNebulaColor;
+  uniform vec3 uNebulaCool;
   uniform float uTime;
 
   varying vec3 vWorldDir;
 
-  float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  float hash3(vec3 p) {
+    p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
+    p *= 17.0;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
   }
 
-  float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
+  float noise3(vec3 x) {
+    vec3 i = floor(x);
+    vec3 f = fract(x);
     f = f * f * (3.0 - 2.0 * f);
-    float a = hash(i);
-    float b = hash(i + vec2(1.0, 0.0));
-    float c = hash(i + vec2(0.0, 1.0));
-    float d = hash(i + vec2(1.0, 1.0));
-    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+
+    return mix(
+      mix(
+        mix(hash3(i + vec3(0,0,0)), hash3(i + vec3(1,0,0)), f.x),
+        mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x),
+        f.y
+      ),
+      mix(
+        mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x),
+        mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x),
+        f.y
+      ),
+      f.z
+    );
   }
 
-  float fbm(vec2 p) {
+  float fbm3(vec3 p) {
     float v = 0.0;
-    float amp = 0.5;
-    for (int i = 0; i < 3; i++) {
-      v += amp * noise(p);
-      p = p * 2.05 + vec2(1.7, 9.2);
-      amp *= 0.5;
+    float amp = 0.52;
+    for (int i = 0; i < 4; i++) {
+      v += amp * noise3(p);
+      p = p * 2.08 + vec3(1.3, 2.7, 0.9);
+      amp *= 0.48;
     }
     return v;
   }
 
   void main() {
     vec3 dir = normalize(vWorldDir);
-    float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
 
-    // Rich midnight atmospheric gradient (no flat black)
-    vec3 col = mix(uHorizonColor, uZenithColor, pow(clamp(dir.y + 0.15, 0.0, 1.0), 0.72));
+    // Rich deep midnight sapphire-velvet atmospheric gradient
+    float up = clamp(dir.y * 0.85 + 0.18, 0.0, 1.0);
+    vec3 col = mix(uHorizonColor, uZenithColor, pow(up, 0.68));
 
-    // Subtle diagonal Milky Way / winter stardust veil in the upper night sky
-    if (dir.y > -0.05) {
-      vec2 skyUv = vec2(atan(dir.z, dir.x), dir.y * 3.0);
-      float band = exp(-pow((dir.y - 0.28 - 0.18 * sin(skyUv.x * 1.15 + 0.6)) * 3.2, 2.0));
-      float wisps = fbm(skyUv * 2.2 + vec2(uTime * 0.008, 0.0));
-      float nebula = band * wisps * smoothstep(-0.05, 0.2, dir.y);
-      col += uNebulaColor * nebula * 0.26;
-    }
+    // Seamless diagonal Milky Way river sweeping across the night sky
+    float galacticCoord = dir.y * 0.78 - dir.x * 0.48 + dir.z * 0.22 - 0.14;
+    float bandCore = exp(-pow(galacticCoord * 3.4, 2.0));
+    float bandWide = exp(-pow(galacticCoord * 1.65, 2.0));
 
-    // Soft warm horizon mist band
-    float mist = exp(-pow((dir.y + 0.04) * 6.5, 2.0));
-    col += uNebulaColor * mist * 0.12;
+    float aboveHorizon = smoothstep(-0.18, 0.14, dir.y);
+    vec3 drift = vec3(uTime * 0.006, 0.0, -uTime * 0.004);
+    float n1 = fbm3(dir * 3.4 + drift);
+    float n2 = fbm3(dir * 6.8 - drift * 1.4);
+
+    // Subtle dark dust lane carving depth inside the Milky Way
+    float dustLane = smoothstep(0.32, 0.68, n2);
+    float milkyWay = (bandWide * 0.45 + bandCore * 0.85) * n1 * (0.55 + 0.45 * dustLane) * aboveHorizon;
+
+    col += uNebulaCool * milkyWay * 0.34;
+    col += uNebulaColor * bandCore * pow(n1, 1.35) * aboveHorizon * 0.28;
+
+    // Soft luminous winter horizon glow
+    float horizonGlow = exp(-pow((dir.y + 0.02) * 5.2, 2.0));
+    col += mix(uNebulaCool, uNebulaColor, 0.45) * horizonGlow * 0.16;
 
     gl_FragColor = vec4(col, 1.0);
   }
@@ -143,7 +169,7 @@ const STARLIGHT_VERTEX_SHADER = /* glsl */ `
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     float dist = max(1.5, -mvPosition.z);
     float heightFactor = max(620.0, uViewportHeight) * 0.0012;
-    gl_PointSize = clamp((aSize * heightFactor * uPixelRatio * uSizeScale) / dist, 1.8, 32.0);
+    gl_PointSize = clamp((aSize * heightFactor * uPixelRatio * uSizeScale) / dist, 1.8, 34.0);
     gl_Position = projectionMatrix * mvPosition;
   }
 `;
@@ -159,15 +185,15 @@ const FINE_SPARK_FRAGMENT = /* glsl */ `
     if (d > 0.5) discard;
 
     float pinpoint = smoothstep(0.26, 0.02, d);
-    float glow = pow(smoothstep(0.5, 0.04, d), 2.5) * 0.45;
-    vec3 col = mix(vColor, vec3(1.0, 0.98, 0.92), pinpoint * 0.55);
-    float alpha = (pinpoint * 0.9 + glow) * vAlpha;
+    float glow = pow(smoothstep(0.5, 0.04, d), 2.4) * 0.5;
+    vec3 col = mix(vColor, vec3(1.0, 0.98, 0.94), pinpoint * 0.58);
+    float alpha = (pinpoint * 0.92 + glow) * vAlpha;
 
     gl_FragColor = vec4(col, min(1.0, alpha));
   }
 `;
 
-/** Photographic 4-point optical diffraction star-flare for hero fairy lights & sky stars */
+/** Photographic 4-point optical diffraction star-flare for hero fairy lights & bright sky stars */
 const STAR_FLARE_FRAGMENT = /* glsl */ `
   varying vec3 vColor;
   varying float vAlpha;
@@ -178,16 +204,38 @@ const STAR_FLARE_FRAGMENT = /* glsl */ `
     if (d > 0.5) discard;
 
     float core = smoothstep(0.18, 0.0, d);
-    float halo = pow(smoothstep(0.48, 0.04, d), 3.0) * 0.45;
-    // Delicate 4-point optical lens cross flare
-    float rayH = exp(-abs(uv.y) * 26.0) * exp(-abs(uv.x) * 6.5);
-    float rayV = exp(-abs(uv.x) * 26.0) * exp(-abs(uv.y) * 6.5);
-    float flare = (rayH + rayV) * 0.72;
+    float halo = pow(smoothstep(0.48, 0.04, d), 2.8) * 0.48;
+    float rayH = exp(-abs(uv.y) * 26.0) * exp(-abs(uv.x) * 6.2);
+    float rayV = exp(-abs(uv.x) * 26.0) * exp(-abs(uv.y) * 6.2);
+    float flare = (rayH + rayV) * 0.78;
 
-    vec3 col = mix(vColor, vec3(1.0, 0.99, 0.95), clamp(core + flare * 0.5, 0.0, 1.0));
+    vec3 col = mix(vColor, vec3(1.0, 0.99, 0.96), clamp(core + flare * 0.55, 0.0, 1.0));
     float alpha = clamp(core + halo + flare, 0.0, 1.0) * vAlpha;
 
     gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+/** Glowing tapered meteor tail ribbon shader */
+const METEOR_TAIL_VERTEX = /* glsl */ `
+  attribute vec3 aColor;
+  attribute float aAlpha;
+  varying vec3 vColor;
+  varying float vAlpha;
+
+  void main() {
+    vColor = aColor;
+    vAlpha = aAlpha;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const METEOR_TAIL_FRAGMENT = /* glsl */ `
+  varying vec3 vColor;
+  varying float vAlpha;
+
+  void main() {
+    gl_FragColor = vec4(vColor, vAlpha);
   }
 `;
 
@@ -269,7 +317,6 @@ function createFloorGlowTexture(): THREE.CanvasTexture {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
 
-    // Subtle concentric golden water-ripple rings on the dark mirror lake
     ctx.strokeStyle = 'rgba(238, 208, 152, 0.11)';
     ctx.lineWidth = 1;
     for (const r of [38, 64, 92]) {
@@ -283,36 +330,143 @@ function createFloorGlowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createMiniCardTexture(numberLabel: string): THREE.CanvasTexture {
-  const w = 96;
-  const h = 128;
+/**
+ * Designer-grade translucent smoked-glass & champagne-gold starlight talisman charm.
+ * Melts harmoniously into the luminous starlight tree instead of looking like an opaque white sticker.
+ */
+function createStarlightCharmTexture(
+  numberLabel: string,
+  accentHex: string
+): THREE.CanvasTexture {
+  const w = 192;
+  const h = 256;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#f7f1e5';
+    ctx.clearRect(0, 0, w, h);
+
+    const padX = 24;
+    const topY = 34;
+    const botY = h - 22;
+    const chamfer = 22;
+    const cx = w / 2;
+
+    // Helper for elongated octagonal crystal-plaque path
+    const tracePlaque = (inset: number) => {
+      const x0 = padX + inset;
+      const x1 = w - padX - inset;
+      const y0 = topY + inset;
+      const y1 = botY - inset;
+      const c = Math.max(8, chamfer - inset * 0.45);
+      ctx.beginPath();
+      ctx.moveTo(x0 + c, y0);
+      ctx.lineTo(x1 - c, y0);
+      ctx.lineTo(x1, y0 + c);
+      ctx.lineTo(x1, y1 - c);
+      ctx.lineTo(x1 - c, y1);
+      ctx.lineTo(x0 + c, y1);
+      ctx.lineTo(x0, y1 - c);
+      ctx.lineTo(x0, y0 + c);
+      ctx.closePath();
+    };
+
+    // Delicate golden hanging ring at top center
+    ctx.strokeStyle = 'rgba(246, 222, 168, 0.85)';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(cx, topY - 9, 8.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Soft outer warm rim glow around the glass charm
+    ctx.save();
+    ctx.shadowColor = accentHex;
+    ctx.shadowBlur = 18;
+    tracePlaque(0);
+    // Translucent midnight smoked-glass fill
+    const bodyGrad = ctx.createLinearGradient(0, topY, 0, botY);
+    bodyGrad.addColorStop(0, 'rgba(18, 22, 36, 0.72)');
+    bodyGrad.addColorStop(0.5, 'rgba(12, 16, 28, 0.62)');
+    bodyGrad.addColorStop(1, 'rgba(22, 20, 30, 0.74)');
+    ctx.fillStyle = bodyGrad;
+    ctx.fill();
+    ctx.restore();
+
+    // Warm candlelit inner radial glow inside the translucent glass
+    ctx.save();
+    tracePlaque(2);
+    ctx.clip();
+    const innerGlow = ctx.createRadialGradient(
+      cx,
+      topY + (botY - topY) * 0.42,
+      4,
+      cx,
+      topY + (botY - topY) * 0.45,
+      86
+    );
+    innerGlow.addColorStop(0, 'rgba(255, 232, 180, 0.32)');
+    innerGlow.addColorStop(0.45, 'rgba(232, 194, 128, 0.12)');
+    innerGlow.addColorStop(1, 'rgba(232, 194, 128, 0.0)');
+    ctx.fillStyle = innerGlow;
     ctx.fillRect(0, 0, w, h);
 
-    ctx.strokeStyle = '#c49646';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(6, 6, w - 12, h - 12);
-    ctx.strokeStyle = 'rgba(196, 150, 70, 0.45)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(12, 12, w - 24, h - 24);
+    // Subtle diagonal glass specular reflection sheen
+    const sheen = ctx.createLinearGradient(padX, topY, w - padX, botY);
+    sheen.addColorStop(0, 'rgba(255, 250, 240, 0.14)');
+    sheen.addColorStop(0.32, 'rgba(255, 250, 240, 0.03)');
+    sheen.addColorStop(0.55, 'rgba(255, 250, 240, 0.0)');
+    sheen.addColorStop(1, 'rgba(255, 240, 210, 0.08)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
 
-    ctx.fillStyle = '#b68637';
-    ctx.font = '600 22px Georgia, serif';
+    // Hairline metallic champagne-gold outer & inner filigree frames
+    tracePlaque(0);
+    ctx.strokeStyle = 'rgba(244, 214, 156, 0.88)';
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    tracePlaque(9);
+    ctx.strokeStyle = 'rgba(244, 214, 156, 0.36)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Luminous 4-point star emblem
+    ctx.save();
+    ctx.shadowColor = '#ffe9b8';
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = '#fff3d6';
+    ctx.font = '400 32px Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.fillText('✦', w / 2, 46);
+    ctx.fillText('✦', cx, topY + 64);
+    ctx.restore();
 
-    ctx.fillStyle = '#3e301d';
-    ctx.font = '500 24px Georgia, serif';
-    ctx.fillText(numberLabel, w / 2, 82);
+    // Delicate hairline divider
+    ctx.strokeStyle = 'rgba(244, 214, 156, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(cx - 22, topY + 86);
+    ctx.lineTo(cx + 22, topY + 86);
+    ctx.stroke();
 
-    ctx.fillStyle = 'rgba(182, 134, 55, 0.55)';
-    ctx.fillRect(w / 2 - 14, 96, 28, 1.5);
+    // Refined metallic champagne-gold serif numeral
+    ctx.save();
+    ctx.shadowColor = 'rgba(244, 206, 138, 0.55)';
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = '#f8e4bc';
+    ctx.font = '400 42px Georgia, "Times New Roman", serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(numberLabel, cx, topY + 138);
+    ctx.restore();
+
+    // Tiny bottom diamond accent
+    ctx.fillStyle = 'rgba(244, 214, 156, 0.65)';
+    ctx.beginPath();
+    ctx.arc(cx, botY - 26, 2.5, 0, Math.PI * 2);
+    ctx.fill();
   }
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
@@ -339,7 +493,8 @@ export class StarlightTreeScene {
   // Theme & shader materials
   private theme: ThemePalette = THEMES['champagne-gold'];
   private skyDomeMaterial!: THREE.ShaderMaterial;
-  private skyStarsMaterial!: THREE.ShaderMaterial;
+  private skyDustStarsMaterial!: THREE.ShaderMaterial;
+  private skyHeroStarsMaterial!: THREE.ShaderMaterial;
   private trunkMaterial!: THREE.ShaderMaterial;
   private boughParticlesMaterial!: THREE.ShaderMaterial;
   private ribbonMaterial!: THREE.ShaderMaterial;
@@ -351,18 +506,21 @@ export class StarlightTreeScene {
   private starHalo!: THREE.Sprite;
   private floorMesh!: THREE.Mesh;
 
-  // Shooting star line
-  private shootingStarLine!: THREE.Line;
-  private shootingStarMat!: THREE.LineBasicMaterial;
-  private shootingStarPos!: Float32Array;
-  private shootingStar: ShootingStarState = {
-    active: false,
-    progress: 0,
-    duration: 1.15,
-    nextSpawn: 4.5,
-    start: new THREE.Vector3(),
-    end: new THREE.Vector3(),
-  };
+  // Continuous GPU Meteor Shower (tapered glowing tails + 4-point star heads)
+  private meteorPoolSize = 12;
+  private meteors: MeteorState[] = [];
+  private meteorTailGeo!: THREE.BufferGeometry;
+  private meteorTailPositions!: Float32Array;
+  private meteorTailColors!: Float32Array;
+  private meteorTailAlphas!: Float32Array;
+  private meteorHeadGeo!: THREE.BufferGeometry;
+  private meteorHeadPositions!: Float32Array;
+  private meteorHeadColors!: Float32Array;
+  private meteorHeadSizes!: Float32Array;
+  private meteorHeadAlphas!: Float32Array;
+  private meteorHeadPhases!: Float32Array;
+  private meteorHeadMaterial!: THREE.ShaderMaterial;
+  private nextMeteorFlurryTime = 9.5;
 
   // Geometry color attributes for live theme switching
   private boughColorAttr!: THREE.BufferAttribute;
@@ -380,13 +538,14 @@ export class StarlightTreeScene {
   private glowTexture: THREE.CanvasTexture;
   private floorTexture: THREE.CanvasTexture;
 
-  // Hanging cards & user wishes
+  // Hanging translucent charms & user wishes
   private authorOrnaments: OrnamentNode[] = [];
   private wishOrnaments: OrnamentNode[] = [];
-  private sharedHitGeo = new THREE.SphereGeometry(0.44, 8, 8);
+  private sharedHitGeo = new THREE.SphereGeometry(0.46, 8, 8);
   private sharedHitMat = new THREE.MeshBasicMaterial({ visible: false });
-  private sharedCardGeo = new THREE.PlaneGeometry(0.25, 0.33);
-  private sharedWishGeo = new THREE.OctahedronGeometry(0.13, 0);
+  private sharedCardGeo = new THREE.PlaneGeometry(0.26, 0.34);
+  private sharedThreadGeo!: THREE.BufferGeometry;
+  private sharedWishGeo = new THREE.OctahedronGeometry(0.12, 0);
 
   // Pooled burst particles
   private burstParticles: BurstParticle[] = [];
@@ -420,6 +579,9 @@ export class StarlightTreeScene {
   private readonly raycaster = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
   private readonly tempVec = new THREE.Vector3();
+  private readonly tempDir = new THREE.Vector3();
+  private readonly tempSide = new THREE.Vector3();
+  private readonly tempCamDir = new THREE.Vector3();
 
   private onPick: (event: OrnamentPickEvent) => void;
 
@@ -435,6 +597,7 @@ export class StarlightTreeScene {
     this.isMobile =
       window.innerWidth < 900 ||
       (navigator.maxTouchPoints > 0 && window.innerWidth < 1100);
+    this.meteorPoolSize = this.isMobile ? 8 : 12;
     this.currentDpr = Math.min(
       window.devicePixelRatio || 1,
       this.isMobile ? 1.75 : 2.0
@@ -445,7 +608,7 @@ export class StarlightTreeScene {
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
     this.viewportHeight = height;
-    this.camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 120);
+    this.camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 130);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isMobile,
@@ -464,10 +627,14 @@ export class StarlightTreeScene {
 
     this.glowTexture = createSoftGlowTexture();
     this.floorTexture = createFloorGlowTexture();
+    this.sharedThreadGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0.15, 0),
+      new THREE.Vector3(0, 0.56, 0),
+    ]);
 
-    // Rich starry winter night sky backdrop
+    // Persistent luminous starry winter sky + seamless Milky Way + continuous meteor shower
     this.buildStarryNightSky();
-    this.buildShootingStar();
+    this.buildMeteorShower();
 
     this.scene.add(this.treeGroup);
     this.treeGroup.add(this.ornamentGroup);
@@ -497,7 +664,7 @@ export class StarlightTreeScene {
       Math.max(1, this.container.clientHeight || window.innerHeight);
     if (aspect < 0.65) return 13.8;
     if (aspect < 0.95) return 12.6;
-    return 11.3;
+    return 11.4;
   }
 
   private updateCameraFramingForViewport(): void {
@@ -523,7 +690,9 @@ export class StarlightTreeScene {
     this.mode = 'tree';
     this.targetDistance = this.getIdealTreeDistance();
     this.targetPitch = 0.08;
-    this.lookAtTarget.set(0, 3.18, 0);
+    this.lookAtTarget.set(0, 3.22, 0);
+    // Welcome surprise: launch a romantic staggered meteor shower wave right as the tree lights up
+    this.triggerMeteorFlurry(this.clock.elapsedTime, this.isMobile ? 5 : 7);
   }
 
   public focusOrnament(kind: 'author-card' | 'user-wish', id: string): void {
@@ -553,17 +722,23 @@ export class StarlightTreeScene {
   public setTheme(themeId: ThemeId): void {
     this.theme = THEMES[themeId];
 
-    // Update sky dome palette
+    // Update seamless Milky Way sky dome palette
     const zenith = new THREE.Color(this.theme.bgTop);
     const horizon = new THREE.Color(this.theme.bgBottom);
-    const nebula = new THREE.Color(
-      this.theme.treeGoldRgb[0] * 0.65,
-      this.theme.treeGoldRgb[1] * 0.65,
+    const nebulaWarm = new THREE.Color(
+      this.theme.treeGoldRgb[0] * 0.72,
+      this.theme.treeGoldRgb[1] * 0.68,
       this.theme.treeGoldRgb[2] * 0.85
+    );
+    const nebulaCool = new THREE.Color(
+      themeId === 'rose-gold' ? 0.44 : 0.28,
+      themeId === 'aurora-silver' ? 0.56 : 0.38,
+      themeId === 'rose-gold' ? 0.58 : 0.68
     );
     this.skyDomeMaterial.uniforms.uZenithColor.value.copy(zenith);
     this.skyDomeMaterial.uniforms.uHorizonColor.value.copy(horizon);
-    this.skyDomeMaterial.uniforms.uNebulaColor.value.copy(nebula);
+    this.skyDomeMaterial.uniforms.uNebulaColor.value.copy(nebulaWarm);
+    this.skyDomeMaterial.uniforms.uNebulaCool.value.copy(nebulaCool);
 
     this.refreshTreeColors();
 
@@ -603,6 +778,11 @@ export class StarlightTreeScene {
       node.haloSprite.material.color.setHex(
         node.isRead ? this.theme.readOrnamentHex : this.theme.unreadOrnamentHex
       );
+      if (node.threadLine) {
+        (node.threadLine.material as THREE.LineBasicMaterial).color.setHex(
+          this.theme.unreadOrnamentHex
+        );
+      }
     });
     this.wishOrnaments.forEach((node) => {
       (node.cardMesh.material as THREE.MeshBasicMaterial).color.setHex(
@@ -630,6 +810,9 @@ export class StarlightTreeScene {
       this.ornamentGroup.remove(node.group);
       (node.cardMesh.material as THREE.MeshBasicMaterial).map?.dispose();
       (node.cardMesh.material as THREE.MeshBasicMaterial).dispose();
+      if (node.threadLine) {
+        (node.threadLine.material as THREE.LineBasicMaterial).dispose();
+      }
       node.haloSprite.material.dispose();
     });
     this.authorOrnaments = [];
@@ -640,9 +823,10 @@ export class StarlightTreeScene {
 
     cards.forEach((card, index) => {
       const t = count <= 1 ? 0.5 : index / (count - 1);
-      const y = TREE_BASE_Y + 0.72 + t * 3.2;
+      const y = TREE_BASE_Y + 0.78 + t * 3.15;
       const u = (y - TREE_BASE_Y) / TREE_HEIGHT;
-      const radius = (1 - u * 0.88) * TREE_BASE_RADIUS + 0.3;
+      // Nestled right along the luminous outer boughs (no longer floating awkwardly far out)
+      const radius = (1 - u * 0.88) * TREE_BASE_RADIUS + 0.14;
       const theta = index * goldenAngle + 0.35;
 
       const x = Math.sin(theta) * radius;
@@ -651,13 +835,30 @@ export class StarlightTreeScene {
       const group = new THREE.Group();
       group.position.set(x, y, z);
 
-      const cardTex = createMiniCardTexture(card.number);
+      // Translucent smoked-glass & champagne-gold starlight talisman
+      const charmTex = createStarlightCharmTexture(
+        card.number,
+        this.theme.accentHex
+      );
       const cardMat = new THREE.MeshBasicMaterial({
-        map: cardTex,
+        map: charmTex,
+        transparent: true,
+        opacity: 0.94,
         side: THREE.DoubleSide,
+        depthWrite: false,
       });
       const cardMesh = new THREE.Mesh(this.sharedCardGeo, cardMat);
       group.add(cardMesh);
+
+      // Delicate vertical champagne-gold silk filament hanging from the bough above
+      const threadMat = new THREE.LineBasicMaterial({
+        color: this.theme.unreadOrnamentHex,
+        transparent: true,
+        opacity: 0.36,
+        blending: THREE.AdditiveBlending,
+      });
+      const threadLine = new THREE.Line(this.sharedThreadGeo, threadMat);
+      group.add(threadLine);
 
       const isRead = readSet.has(card.id);
       const haloMat = new THREE.SpriteMaterial({
@@ -666,12 +867,12 @@ export class StarlightTreeScene {
           ? this.theme.readOrnamentHex
           : this.theme.unreadOrnamentHex,
         transparent: true,
-        opacity: isRead ? 0.28 : 0.55,
+        opacity: isRead ? 0.24 : 0.48,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
       const haloSprite = new THREE.Sprite(haloMat);
-      haloSprite.scale.set(0.6, 0.6, 1);
+      haloSprite.scale.set(0.58, 0.58, 1);
       group.add(haloSprite);
 
       const hitMesh = new THREE.Mesh(this.sharedHitGeo, this.sharedHitMat);
@@ -684,6 +885,7 @@ export class StarlightTreeScene {
         id: card.id,
         group,
         cardMesh,
+        threadLine,
         haloSprite,
         hitMesh,
         basePos: new THREE.Vector3(x, y, z),
@@ -707,7 +909,7 @@ export class StarlightTreeScene {
       const t = (index + 0.5) / Math.max(4, wishes.length + 1);
       const y = TREE_BASE_Y + 0.55 + Math.min(0.88, t) * 3.75;
       const u = (y - TREE_BASE_Y) / TREE_HEIGHT;
-      const radius = (1 - u * 0.88) * TREE_BASE_RADIUS + 0.34;
+      const radius = (1 - u * 0.88) * TREE_BASE_RADIUS + 0.22;
       const theta = (index + 5.5) * goldenAngle;
 
       const x = Math.sin(theta) * radius;
@@ -793,6 +995,8 @@ export class StarlightTreeScene {
       slot.size = 54 + Math.random() * 40;
       slot.color.copy(i % 2 === 0 ? warmColor : goldColor);
     }
+    // Also gift a celebratory meteor wave during the heart bloom!
+    this.triggerMeteorFlurry(this.clock.elapsedTime, this.isMobile ? 4 : 6);
   }
 
   public captureFrameDataUrl(): string {
@@ -812,6 +1016,7 @@ export class StarlightTreeScene {
     this.sharedHitGeo.dispose();
     this.sharedHitMat.dispose();
     this.sharedCardGeo.dispose();
+    this.sharedThreadGeo.dispose();
     this.sharedWishGeo.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
@@ -820,81 +1025,153 @@ export class StarlightTreeScene {
   }
 
   // --------------------------------------------------------------------------
-  // 1. Rich Starry Night Sky + Milky Way Nebula Veil + Periodic Shooting Stars
+  // 1. Persistent Luminous Starry Night Sky + Seamless Milky Way
   // --------------------------------------------------------------------------
 
   private buildStarryNightSky(): void {
-    // Procedural atmospheric midnight dome with delicate nebula band
-    const domeGeo = new THREE.SphereGeometry(52, 24, 18);
+    // Seamless 3D atmospheric midnight dome with glowing Milky Way band
+    const domeGeo = new THREE.SphereGeometry(60, 28, 20);
     this.skyDomeMaterial = new THREE.ShaderMaterial({
       uniforms: {
         uZenithColor: { value: new THREE.Color(this.theme.bgTop) },
         uHorizonColor: { value: new THREE.Color(this.theme.bgBottom) },
         uNebulaColor: {
           value: new THREE.Color(
-            this.theme.treeGoldRgb[0] * 0.65,
-            this.theme.treeGoldRgb[1] * 0.65,
+            this.theme.treeGoldRgb[0] * 0.72,
+            this.theme.treeGoldRgb[1] * 0.68,
             this.theme.treeGoldRgb[2] * 0.85
           ),
         },
+        uNebulaCool: { value: new THREE.Color(0.28, 0.38, 0.68) },
         uTime: { value: 0 },
       },
       vertexShader: SKY_DOME_VERTEX,
       fragmentShader: SKY_DOME_FRAGMENT,
       side: THREE.BackSide,
       depthWrite: false,
+      fog: false,
     });
     this.scene.add(new THREE.Mesh(domeGeo, this.skyDomeMaterial));
 
-    // 360-degree multi-magnitude twinkling starfield across the night sky
-    const starCount = this.isMobile ? 480 : 900;
-    const pos = new Float32Array(starCount * 3);
-    const col = new Float32Array(starCount * 3);
-    const size = new Float32Array(starCount);
-    const phase = new Float32Array(starCount);
-    const alpha = new Float32Array(starCount);
+    // Layer 1: Persistent dense jewel starfield (clustered gently along the Milky Way arc)
+    const dustCount = this.isMobile ? 760 : 1450;
+    const pos = new Float32Array(dustCount * 3);
+    const col = new Float32Array(dustCount * 3);
+    const size = new Float32Array(dustCount);
+    const phase = new Float32Array(dustCount);
+    const alpha = new Float32Array(dustCount);
 
-    for (let i = 0; i < starCount; i++) {
-      const r = 28 + Math.random() * 18;
+    for (let i = 0; i < dustCount; i++) {
+      const r = 28 + Math.random() * 16;
       const theta = Math.random() * Math.PI * 2;
-      // Bias stars above the horizon
-      const yNorm = -0.08 + Math.pow(Math.random(), 0.72) * 1.08;
-      const phi = Math.acos(Math.max(-1, Math.min(1, yNorm)));
 
+      // 45% concentrate along the diagonal Milky Way river, 55% span full night dome
+      let yNorm: number;
+      if (i < dustCount * 0.45) {
+        const xApprox = Math.cos(theta);
+        const zApprox = Math.sin(theta);
+        const targetY = (0.14 + xApprox * 0.48 - zApprox * 0.22) / 0.78;
+        yNorm = Math.max(-0.08, Math.min(0.98, targetY + (Math.random() - 0.5) * 0.38));
+      } else {
+        yNorm = -0.1 + Math.pow(Math.random(), 0.78) * 1.1;
+      }
+
+      const phi = Math.acos(Math.max(-1, Math.min(1, yNorm)));
       pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-      pos[i * 3 + 1] = r * Math.cos(phi) + 2.0;
+      pos[i * 3 + 1] = r * Math.cos(phi) + 2.2;
       pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
 
-      // Subtle natural star temperatures (warm champagne, crisp ivory, pale sapphire)
       const temp = Math.random();
-      if (temp < 0.45) {
+      if (temp < 0.42) {
         col[i * 3] = 1.0;
         col[i * 3 + 1] = 0.94;
-        col[i * 3 + 2] = 0.82;
-      } else if (temp < 0.8) {
-        col[i * 3] = 0.92;
-        col[i * 3 + 1] = 0.95;
+        col[i * 3 + 2] = 0.8;
+      } else if (temp < 0.78) {
+        col[i * 3] = 0.93;
+        col[i * 3 + 1] = 0.96;
         col[i * 3 + 2] = 1.0;
       } else {
-        col[i * 3] = 0.78;
+        col[i * 3] = 0.75;
         col[i * 3 + 1] = 0.87;
         col[i * 3 + 2] = 1.0;
       }
 
-      const isBrightStar = Math.random() < 0.14;
-      size[i] = isBrightStar ? 75 + Math.random() * 55 : 22 + Math.random() * 32;
-      alpha[i] = isBrightStar ? 0.78 + Math.random() * 0.22 : 0.35 + Math.random() * 0.4;
+      // Properly perspective-compensated so every star stays vividly crisp at r=28..44
+      size[i] = 66 + Math.random() * 78;
+      alpha[i] = 0.48 + Math.random() * 0.45;
       phase[i] = Math.random() * Math.PI * 2;
     }
 
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
-    geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
-    geo.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1));
-    geo.setAttribute('aAlpha', new THREE.BufferAttribute(alpha, 1));
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    dustGeo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+    dustGeo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+    dustGeo.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1));
+    dustGeo.setAttribute('aAlpha', new THREE.BufferAttribute(alpha, 1));
 
-    this.skyStarsMaterial = new THREE.ShaderMaterial({
+    this.skyDustStarsMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uPixelRatio: { value: this.currentDpr },
+        uViewportHeight: { value: this.viewportHeight },
+        uSizeScale: { value: 1.0 },
+        uSwayAmp: { value: 0.0 },
+      },
+      vertexShader: STARLIGHT_VERTEX_SHADER,
+      fragmentShader: FINE_SPARK_FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    });
+    this.scene.add(new THREE.Points(dustGeo, this.skyDustStarsMaterial));
+
+    // Layer 2: Persistent Hero Constellation & 4-Point Diffraction Jewel Stars
+    const heroCount = this.isMobile ? 105 : 185;
+    const hPos = new Float32Array(heroCount * 3);
+    const hCol = new Float32Array(heroCount * 3);
+    const hSize = new Float32Array(heroCount);
+    const hPhase = new Float32Array(heroCount);
+    const hAlpha = new Float32Array(heroCount);
+
+    for (let i = 0; i < heroCount; i++) {
+      const r = 25 + Math.random() * 14;
+      const theta = Math.random() * Math.PI * 2;
+      const yNorm = -0.02 + Math.pow(Math.random(), 0.72) * 0.98;
+      const phi = Math.acos(Math.max(-1, Math.min(1, yNorm)));
+
+      hPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      hPos[i * 3 + 1] = r * Math.cos(phi) + 2.4;
+      hPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+
+      const t = Math.random();
+      if (t < 0.48) {
+        hCol[i * 3] = 1.0;
+        hCol[i * 3 + 1] = 0.93;
+        hCol[i * 3 + 2] = 0.78;
+      } else if (t < 0.82) {
+        hCol[i * 3] = 0.95;
+        hCol[i * 3 + 1] = 0.97;
+        hCol[i * 3 + 2] = 1.0;
+      } else {
+        hCol[i * 3] = 0.78;
+        hCol[i * 3 + 1] = 0.9;
+        hCol[i * 3 + 2] = 1.0;
+      }
+
+      hSize[i] = 175 + Math.random() * 135;
+      hAlpha[i] = 0.75 + Math.random() * 0.25;
+      hPhase[i] = Math.random() * Math.PI * 2;
+    }
+
+    const heroGeo = new THREE.BufferGeometry();
+    heroGeo.setAttribute('position', new THREE.BufferAttribute(hPos, 3));
+    heroGeo.setAttribute('aColor', new THREE.BufferAttribute(hCol, 3));
+    heroGeo.setAttribute('aSize', new THREE.BufferAttribute(hSize, 1));
+    heroGeo.setAttribute('aPhase', new THREE.BufferAttribute(hPhase, 1));
+    heroGeo.setAttribute('aAlpha', new THREE.BufferAttribute(hAlpha, 1));
+
+    this.skyHeroStarsMaterial = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
         uPixelRatio: { value: this.currentDpr },
@@ -907,77 +1184,302 @@ export class StarlightTreeScene {
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
+      fog: false,
     });
-    this.scene.add(new THREE.Points(geo, this.skyStarsMaterial));
-  }
-
-  private buildShootingStar(): void {
-    this.shootingStarPos = new Float32Array(6);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute(
-      'position',
-      new THREE.BufferAttribute(this.shootingStarPos, 3)
-    );
-    this.shootingStarMat = new THREE.LineBasicMaterial({
-      color: 0xfff2d6,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-    });
-    this.shootingStarLine = new THREE.Line(geo, this.shootingStarMat);
-    this.scene.add(this.shootingStarLine);
-  }
-
-  private updateShootingStar(elapsed: number, dt: number): void {
-    const s = this.shootingStar;
-    if (!s.active) {
-      if (elapsed >= s.nextSpawn) {
-        s.active = true;
-        s.progress = 0;
-        s.duration = 1.0 + Math.random() * 0.45;
-        const side = Math.random() < 0.5 ? -1 : 1;
-        const startX = side * (6 + Math.random() * 10);
-        const startY = 10 + Math.random() * 6;
-        const startZ = -18 - Math.random() * 12;
-        s.start.set(startX, startY, startZ);
-        s.end.set(
-          startX - side * (9 + Math.random() * 6),
-          startY - (4.5 + Math.random() * 3.5),
-          startZ + (Math.random() - 0.5) * 4
-        );
-      }
-      return;
-    }
-
-    s.progress += dt / s.duration;
-    if (s.progress >= 1) {
-      s.active = false;
-      this.shootingStarMat.opacity = 0;
-      s.nextSpawn = elapsed + 6.5 + Math.random() * 6.5;
-      return;
-    }
-
-    const headT = s.progress;
-    const tailT = Math.max(0, s.progress - 0.18);
-    this.shootingStarPos[0] = THREE.MathUtils.lerp(s.start.x, s.end.x, tailT);
-    this.shootingStarPos[1] = THREE.MathUtils.lerp(s.start.y, s.end.y, tailT);
-    this.shootingStarPos[2] = THREE.MathUtils.lerp(s.start.z, s.end.z, tailT);
-    this.shootingStarPos[3] = THREE.MathUtils.lerp(s.start.x, s.end.x, headT);
-    this.shootingStarPos[4] = THREE.MathUtils.lerp(s.start.y, s.end.y, headT);
-    this.shootingStarPos[5] = THREE.MathUtils.lerp(s.start.z, s.end.z, headT);
-
-    (
-      this.shootingStarLine.geometry.attributes.position as THREE.BufferAttribute
-    ).needsUpdate = true;
-    this.shootingStarMat.opacity = Math.sin(s.progress * Math.PI) * 0.85;
+    this.scene.add(new THREE.Points(heroGeo, this.skyHeroStarsMaterial));
   }
 
   // --------------------------------------------------------------------------
-  // 2. Fine-Art Starlight Particle Christmas Tree (With Sculpted Luminous Trunk)
+  // 2. Continuous Romantic Meteor Shower (Glowing Tapered Tails + Star Heads)
+  // --------------------------------------------------------------------------
+
+  private buildMeteorShower(): void {
+    const n = this.meteorPoolSize;
+    // Each meteor tail is 1 elongated luminous triangle (2 base vertices at head, 1 tip at tail)
+    this.meteorTailPositions = new Float32Array(n * 3 * 3);
+    this.meteorTailColors = new Float32Array(n * 3 * 3);
+    this.meteorTailAlphas = new Float32Array(n * 3);
+
+    this.meteorHeadPositions = new Float32Array(n * 3);
+    this.meteorHeadColors = new Float32Array(n * 3);
+    this.meteorHeadSizes = new Float32Array(n);
+    this.meteorHeadAlphas = new Float32Array(n);
+    this.meteorHeadPhases = new Float32Array(n);
+
+    for (let i = 0; i < n; i++) {
+      this.meteors.push({
+        active: false,
+        progress: 0,
+        duration: 1.4,
+        // Stagger initial spawns so meteors are visibly streaking right away!
+        nextSpawn: 0.4 + i * 0.95 + Math.random() * 0.8,
+        start: new THREE.Vector3(),
+        end: new THREE.Vector3(),
+        tailLen: 0.26,
+        width: 0.085,
+        brightness: 0.9,
+        color: new THREE.Color(1.0, 0.94, 0.8),
+      });
+      this.meteorHeadAlphas[i] = 0;
+      this.meteorHeadPhases[i] = Math.random() * Math.PI * 2;
+    }
+
+    this.meteorTailGeo = new THREE.BufferGeometry();
+    this.meteorTailGeo.setAttribute(
+      'position',
+      new THREE.BufferAttribute(this.meteorTailPositions, 3)
+    );
+    this.meteorTailGeo.setAttribute(
+      'aColor',
+      new THREE.BufferAttribute(this.meteorTailColors, 3)
+    );
+    this.meteorTailGeo.setAttribute(
+      'aAlpha',
+      new THREE.BufferAttribute(this.meteorTailAlphas, 1)
+    );
+
+    const tailMat = new THREE.ShaderMaterial({
+      vertexShader: METEOR_TAIL_VERTEX,
+      fragmentShader: METEOR_TAIL_FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    });
+    const tailMesh = new THREE.Mesh(this.meteorTailGeo, tailMat);
+    tailMesh.frustumCulled = false;
+    this.scene.add(tailMesh);
+
+    this.meteorHeadGeo = new THREE.BufferGeometry();
+    this.meteorHeadGeo.setAttribute(
+      'position',
+      new THREE.BufferAttribute(this.meteorHeadPositions, 3)
+    );
+    this.meteorHeadGeo.setAttribute(
+      'aColor',
+      new THREE.BufferAttribute(this.meteorHeadColors, 3)
+    );
+    this.meteorHeadGeo.setAttribute(
+      'aSize',
+      new THREE.BufferAttribute(this.meteorHeadSizes, 1)
+    );
+    this.meteorHeadGeo.setAttribute(
+      'aPhase',
+      new THREE.BufferAttribute(this.meteorHeadPhases, 1)
+    );
+    this.meteorHeadGeo.setAttribute(
+      'aAlpha',
+      new THREE.BufferAttribute(this.meteorHeadAlphas, 1)
+    );
+
+    this.meteorHeadMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uPixelRatio: { value: this.currentDpr },
+        uViewportHeight: { value: this.viewportHeight },
+        uSizeScale: { value: 1.0 },
+        uSwayAmp: { value: 0.0 },
+      },
+      vertexShader: STARLIGHT_VERTEX_SHADER,
+      fragmentShader: STAR_FLARE_FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    });
+    const headPoints = new THREE.Points(
+      this.meteorHeadGeo,
+      this.meteorHeadMaterial
+    );
+    headPoints.frustumCulled = false;
+    this.scene.add(headPoints);
+  }
+
+  private spawnMeteor(m: MeteorState): void {
+    m.active = true;
+    m.progress = 0;
+    m.duration = 1.25 + Math.random() * 0.85;
+    m.tailLen = 0.22 + Math.random() * 0.14;
+    m.width = 0.055 + Math.random() * 0.045;
+    m.brightness = 0.75 + Math.random() * 0.25;
+
+    // Place meteors in the sky hemisphere opposite the current camera view so they are ALWAYS visible from any rotation!
+    const viewAngle = this.yaw + Math.PI + (Math.random() - 0.5) * 1.65;
+    const skyRadius = 22 + Math.random() * 14;
+    const startY = 8.0 + Math.random() * 9.5;
+
+    const sx = Math.sin(viewAngle) * skyRadius;
+    const sz = Math.cos(viewAngle) * skyRadius;
+    m.start.set(sx, startY, sz);
+
+    // Parallel romantic diagonal radiant tangent across the sky
+    const tangentX = Math.cos(viewAngle);
+    const tangentZ = -Math.sin(viewAngle);
+    const travel = 11 + Math.random() * 9;
+    const drop = 5.5 + Math.random() * 4.5;
+
+    m.end.set(
+      sx + tangentX * travel,
+      startY - drop,
+      sz + tangentZ * travel
+    );
+
+    // Champagne-gold, starlight-ivory, or pale ice-blue tint
+    const pick = Math.random();
+    if (pick < 0.52) {
+      m.color.setRGB(1.0, 0.93, 0.76);
+    } else if (pick < 0.82) {
+      m.color.setRGB(0.95, 0.98, 1.0);
+    } else {
+      m.color.setRGB(0.76, 0.9, 1.0);
+    }
+  }
+
+  private triggerMeteorFlurry(elapsed: number, count: number): void {
+    let scheduled = 0;
+    for (let i = 0; i < this.meteors.length && scheduled < count; i++) {
+      const m = this.meteors[i];
+      if (!m.active) {
+        m.nextSpawn = elapsed + scheduled * 0.26 + Math.random() * 0.15;
+        scheduled++;
+      }
+    }
+  }
+
+  private updateMeteorShower(elapsed: number, dt: number): void {
+    // Periodic romantic meteor shower flurry waves every 8–12 seconds
+    if (elapsed >= this.nextMeteorFlurryTime) {
+      this.triggerMeteorFlurry(elapsed, this.isMobile ? 4 : 6);
+      this.nextMeteorFlurryTime = elapsed + 8.5 + Math.random() * 4.5;
+    }
+
+    for (let i = 0; i < this.meteors.length; i++) {
+      const m = this.meteors[i];
+      if (!m.active) {
+        if (elapsed >= m.nextSpawn) {
+          this.spawnMeteor(m);
+        } else {
+          this.clearMeteorSlot(i);
+          continue;
+        }
+      }
+
+      m.progress += dt / m.duration;
+      if (m.progress >= 1) {
+        m.active = false;
+        // Continuous gentle rhythm so 2–4 meteors are regularly gliding across the sky
+        m.nextSpawn = elapsed + 1.2 + Math.random() * 3.8;
+        this.clearMeteorSlot(i);
+        continue;
+      }
+
+      const headT = m.progress;
+      const tailT = Math.max(0, m.progress - m.tailLen);
+
+      const hx = THREE.MathUtils.lerp(m.start.x, m.end.x, headT);
+      const hy = THREE.MathUtils.lerp(m.start.y, m.end.y, headT);
+      const hz = THREE.MathUtils.lerp(m.start.z, m.end.z, headT);
+
+      const tx = THREE.MathUtils.lerp(m.start.x, m.end.x, tailT);
+      const ty = THREE.MathUtils.lerp(m.start.y, m.end.y, tailT);
+      const tz = THREE.MathUtils.lerp(m.start.z, m.end.z, tailT);
+
+      // Billboarded perpendicular width vector so the glowing tail always faces the camera
+      this.tempDir.set(hx - tx, hy - ty, hz - tz);
+      if (this.tempDir.lengthSq() < 1e-6) {
+        this.clearMeteorSlot(i);
+        continue;
+      }
+      this.tempDir.normalize();
+      this.tempCamDir
+        .set(
+          this.camera.position.x - hx,
+          this.camera.position.y - hy,
+          this.camera.position.z - hz
+        )
+        .normalize();
+      this.tempSide.crossVectors(this.tempDir, this.tempCamDir).normalize();
+
+      const fade = Math.sin(m.progress * Math.PI);
+      const headAlpha = fade * m.brightness;
+      const hw = m.width * (0.65 + 0.35 * fade);
+
+      const baseV = i * 3;
+      const baseP = baseV * 3;
+
+      // Vertex 0: head left
+      this.meteorTailPositions[baseP] = hx + this.tempSide.x * hw;
+      this.meteorTailPositions[baseP + 1] = hy + this.tempSide.y * hw;
+      this.meteorTailPositions[baseP + 2] = hz + this.tempSide.z * hw;
+
+      // Vertex 1: head right
+      this.meteorTailPositions[baseP + 3] = hx - this.tempSide.x * hw;
+      this.meteorTailPositions[baseP + 4] = hy - this.tempSide.y * hw;
+      this.meteorTailPositions[baseP + 5] = hz - this.tempSide.z * hw;
+
+      // Vertex 2: tapered tail tip
+      this.meteorTailPositions[baseP + 6] = tx;
+      this.meteorTailPositions[baseP + 7] = ty;
+      this.meteorTailPositions[baseP + 8] = tz;
+
+      for (let v = 0; v < 3; v++) {
+        this.meteorTailColors[baseP + v * 3] = m.color.r;
+        this.meteorTailColors[baseP + v * 3 + 1] = m.color.g;
+        this.meteorTailColors[baseP + v * 3 + 2] = m.color.b;
+      }
+      this.meteorTailAlphas[baseV] = headAlpha * 0.92;
+      this.meteorTailAlphas[baseV + 1] = headAlpha * 0.92;
+      this.meteorTailAlphas[baseV + 2] = 0.0;
+
+      // Brilliant 4-point star-flare head
+      this.meteorHeadPositions[i * 3] = hx;
+      this.meteorHeadPositions[i * 3 + 1] = hy;
+      this.meteorHeadPositions[i * 3 + 2] = hz;
+      this.meteorHeadColors[i * 3] = m.color.r;
+      this.meteorHeadColors[i * 3 + 1] = m.color.g;
+      this.meteorHeadColors[i * 3 + 2] = m.color.b;
+      this.meteorHeadSizes[i] = 240 + 110 * m.brightness;
+      this.meteorHeadAlphas[i] = headAlpha;
+    }
+
+    (
+      this.meteorTailGeo.attributes.position as THREE.BufferAttribute
+    ).needsUpdate = true;
+    (
+      this.meteorTailGeo.attributes.aColor as THREE.BufferAttribute
+    ).needsUpdate = true;
+    (
+      this.meteorTailGeo.attributes.aAlpha as THREE.BufferAttribute
+    ).needsUpdate = true;
+
+    (
+      this.meteorHeadGeo.attributes.position as THREE.BufferAttribute
+    ).needsUpdate = true;
+    (
+      this.meteorHeadGeo.attributes.aColor as THREE.BufferAttribute
+    ).needsUpdate = true;
+    (
+      this.meteorHeadGeo.attributes.aSize as THREE.BufferAttribute
+    ).needsUpdate = true;
+    (
+      this.meteorHeadGeo.attributes.aAlpha as THREE.BufferAttribute
+    ).needsUpdate = true;
+  }
+
+  private clearMeteorSlot(i: number): void {
+    const baseV = i * 3;
+    this.meteorTailAlphas[baseV] = 0;
+    this.meteorTailAlphas[baseV + 1] = 0;
+    this.meteorTailAlphas[baseV + 2] = 0;
+    this.meteorHeadAlphas[i] = 0;
+  }
+
+  // --------------------------------------------------------------------------
+  // 3. Fine-Art Starlight Particle Christmas Tree (With Sculpted Luminous Trunk)
   // --------------------------------------------------------------------------
 
   private buildLuminousTrunk(): void {
-    // Graceful sculpted warm-amber particle trunk rising from ground (y=0) into the lower crown
     const count = this.isMobile ? 420 : 720;
     const pos = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);
@@ -986,13 +1488,11 @@ export class StarlightTreeScene {
     const alpha = new Float32Array(count);
 
     for (let i = 0; i < count; i++) {
-      const t = Math.random(); // 0 at base, 1 up into lower trunk
+      const t = Math.random();
       const y = t * 2.25;
-      // Gently flared root base tapering cleanly up the trunk
       const rootFlare = Math.pow(1 - t, 3.2) * 0.16;
       const maxR = 0.14 + (1 - t) * 0.11 + rootFlare;
       const r = maxR * (0.55 + 0.45 * Math.random());
-      // Subtle vertical bark-grain grooves
       const angle = Math.random() * Math.PI * 2;
       const grain = 1 + 0.08 * Math.sin(angle * 7 + y * 2.2);
 
@@ -1000,7 +1500,6 @@ export class StarlightTreeScene {
       pos[i * 3 + 1] = y;
       pos[i * 3 + 2] = Math.sin(angle) * r * grain;
 
-      // Warm bronze-amber bark tones with subtle golden shimmer
       const bright = 0.65 + 0.35 * Math.random();
       col[i * 3] = 0.72 * bright;
       col[i * 3 + 1] = 0.48 * bright;
@@ -1008,8 +1507,8 @@ export class StarlightTreeScene {
 
       size[i] = 22 + Math.random() * 18;
       phase[i] = Math.random() * Math.PI * 2;
-      // Fade gently as it enters the dense pine boughs above y = 1.2
-      alpha[i] = (0.55 + Math.random() * 0.35) * (1 - Math.max(0, (y - 1.0) / 1.35));
+      alpha[i] =
+        (0.55 + Math.random() * 0.35) * (1 - Math.max(0, (y - 1.0) / 1.35));
     }
 
     const geo = new THREE.BufferGeometry();
@@ -1038,7 +1537,6 @@ export class StarlightTreeScene {
   }
 
   private buildSweepingBoughParticles(): void {
-    // Sculpted sweeping 3D pine boughs arranged in 16 organic whorls (looks like fine fiber-optic light art!)
     const count = this.isMobile ? 2800 : 5200;
     const pos = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);
@@ -1051,37 +1549,32 @@ export class StarlightTreeScene {
     const goldenAngle = 2.399963229728653;
 
     for (let i = 0; i < count; i++) {
-      // Conical surface-area uniform height so crown never blows out white
       const u = 1.0 - Math.sqrt(Math.random());
       const whorlIdx = Math.floor(u * whorls);
       const whorlU = (whorlIdx + Math.random() * 0.85) / whorls;
       const baseY = TREE_BASE_Y + whorlU * TREE_HEIGHT;
 
-      // Number of sweeping branches per whorl decreases naturally toward the top
       const branchesInWhorl = Math.max(4, Math.round(11 - whorlU * 6));
       const branchIdx = Math.floor(Math.random() * branchesInWhorl);
       const baseAngle =
         whorlIdx * goldenAngle + (branchIdx / branchesInWhorl) * Math.PI * 2;
 
-      // Distance along this sweeping branch (0 = inner trunk, 1 = outer graceful tip)
       const boughT = Math.pow(Math.random(), 0.62);
       const maxBranchLen = (1 - whorlU * 0.93) * TREE_BASE_RADIUS;
       const r = boughT * maxBranchLen;
 
-      // Graceful upward curve near tip + natural organic droop in mid-bough
       const droop =
         -Math.sin(boughT * Math.PI) * 0.24 * (1 - whorlU * 0.6) +
         boughT * boughT * 0.1 * (1 - whorlU * 0.5);
 
-      // Soft pine-needle width fanning around each branch stem
-      const fanAngle = baseAngle + (Math.random() - 0.5) * (0.28 + boughT * 0.22);
+      const fanAngle =
+        baseAngle + (Math.random() - 0.5) * (0.28 + boughT * 0.22);
       const needleSpreadY = (Math.random() - 0.5) * 0.14 * (1 - whorlU * 0.5);
 
       pos[i * 3] = Math.cos(fanAngle) * r;
       pos[i * 3 + 1] = baseY + droop + needleSpreadY;
       pos[i * 3 + 2] = Math.sin(fanAngle) * r;
 
-      // Outer tips shimmer warmer champagne-gold; inner boughs glow rich emerald-pine
       this.boughTipFactor[i] = boughT;
       size[i] = 20 + Math.random() * 20 + boughT * 10;
       phase[i] = Math.random() * Math.PI * 2;
@@ -1115,7 +1608,6 @@ export class StarlightTreeScene {
   }
 
   private buildSpunGoldRibbon(): void {
-    // Silky continuous spun-gold stardust spiral (NOT a stiff tube, NOT broken dots)
     const count = this.isMobile ? 820 : 1450;
     const pos = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);
@@ -1125,13 +1617,11 @@ export class StarlightTreeScene {
 
     const turns = 5.0;
     for (let i = 0; i < count; i++) {
-      // Gently denser toward bottom where circumference is wider, lighter at top so zero blowout
       const t = 1.0 - Math.pow(1.0 - i / (count - 1), 0.72);
       const y = TREE_BASE_Y + 0.08 + t * (TREE_HEIGHT - 0.18);
       const r = (1 - t * 0.93) * (TREE_BASE_RADIUS + 0.12);
       const theta = t * Math.PI * 2 * turns;
 
-      // Delicate woven ribbon width
       const ribbonOffset = (Math.random() - 0.5) * 0.075;
       const radialOffset = (Math.random() - 0.5) * 0.055;
       pos[i * 3] = Math.cos(theta) * (r + radialOffset);
@@ -1144,7 +1634,8 @@ export class StarlightTreeScene {
 
       size[i] = 18 + Math.random() * 18;
       phase[i] = t * 18 + Math.random() * 1.5;
-      alpha[i] = (0.46 + 0.34 * (1 - Math.abs(ribbonOffset) * 10)) * (1 - t * 0.42);
+      alpha[i] =
+        (0.46 + 0.34 * (1 - Math.abs(ribbonOffset) * 10)) * (1 - t * 0.42);
     }
 
     const geo = new THREE.BufferGeometry();
@@ -1174,7 +1665,6 @@ export class StarlightTreeScene {
   }
 
   private buildHeroStarFlares(): void {
-    // Curated photographic 4-point optical star-flare fairy lights nestled on outer bough tips
     const count = this.isMobile ? 95 : 145;
     const pos = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);
@@ -1187,7 +1677,10 @@ export class StarlightTreeScene {
     for (let i = 0; i < count; i++) {
       const u = 1.0 - Math.sqrt(1.0 - ((i + 0.5) / count) * 0.94);
       const y = TREE_BASE_Y + 0.1 + u * (TREE_HEIGHT - 0.35);
-      const r = (1 - u * 0.92) * (TREE_BASE_RADIUS + 0.04) * (0.78 + Math.random() * 0.25);
+      const r =
+        (1 - u * 0.92) *
+        (TREE_BASE_RADIUS + 0.04) *
+        (0.78 + Math.random() * 0.25);
       const theta = i * goldenAngle;
 
       pos[i * 3] = Math.cos(theta) * r;
@@ -1232,7 +1725,6 @@ export class StarlightTreeScene {
     const core = this.theme.treeCoreRgb;
     const gold = this.theme.treeGoldRgb;
     for (let i = 0; i < this.boughTipFactor.length; i++) {
-      // Smooth artistic blend: deep velvet evergreen inside -> shimmering champagne-gold tips
       const tip = Math.pow(this.boughTipFactor[i], 1.75);
       bArr[i * 3] = core[0] * (1 - tip) + gold[0] * tip;
       bArr[i * 3 + 1] = core[1] * (1 - tip) + gold[1] * tip;
@@ -1563,7 +2055,9 @@ export class StarlightTreeScene {
     }
 
     this.skyDomeMaterial.uniforms.uTime.value = elapsed;
-    this.skyStarsMaterial.uniforms.uTime.value = elapsed;
+    this.skyDustStarsMaterial.uniforms.uTime.value = elapsed;
+    this.skyHeroStarsMaterial.uniforms.uTime.value = elapsed;
+    this.meteorHeadMaterial.uniforms.uTime.value = elapsed;
     this.trunkMaterial.uniforms.uTime.value = elapsed;
     this.boughParticlesMaterial.uniforms.uTime.value = elapsed;
     this.ribbonMaterial.uniforms.uTime.value = elapsed;
@@ -1571,8 +2065,6 @@ export class StarlightTreeScene {
     this.reflectionMaterial.uniforms.uTime.value = elapsed;
     this.snowMaterial.uniforms.uTime.value = elapsed;
     this.burstMaterial.uniforms.uTime.value = elapsed;
-
-    this.updateShootingStar(elapsed, dt);
 
     if (this.mode !== 'focus' && !this.isDragging) {
       this.targetYaw += this.autoRotateSpeed * dt;
@@ -1592,6 +2084,9 @@ export class StarlightTreeScene {
     );
     this.camera.lookAt(this.lookAtCurrent);
 
+    // Update continuous meteor shower after camera position is updated for clean billboarding
+    this.updateMeteorShower(elapsed, dt);
+
     this.starGroup.rotation.y = elapsed * 0.42;
     const starPulse = 1.25 + 0.16 * Math.sin(elapsed * 2.2);
     this.starHalo.scale.set(starPulse, starPulse, 1);
@@ -1599,20 +2094,20 @@ export class StarlightTreeScene {
     for (let i = 0; i < this.authorOrnaments.length; i++) {
       const node = this.authorOrnaments[i];
       node.group.position.y =
-        node.basePos.y + Math.sin(elapsed * 1.4 + node.swayPhase) * 0.032;
+        node.basePos.y + Math.sin(elapsed * 1.4 + node.swayPhase) * 0.028;
       node.cardMesh.rotation.set(
         0,
         this.yaw,
-        Math.sin(elapsed * 1.1 + node.swayPhase) * 0.06
+        Math.sin(elapsed * 1.1 + node.swayPhase) * 0.05
       );
       if (!node.isRead) {
-        const pulse = 0.58 + 0.12 * Math.sin(elapsed * 2.8 + node.swayPhase);
+        const pulse = 0.56 + 0.14 * Math.sin(elapsed * 2.6 + node.swayPhase);
         node.haloSprite.scale.set(pulse, pulse, 1);
         node.haloSprite.material.opacity =
-          0.42 + 0.2 * Math.sin(elapsed * 2.8 + node.swayPhase);
+          0.36 + 0.18 * Math.sin(elapsed * 2.6 + node.swayPhase);
       } else {
-        node.haloSprite.scale.set(0.46, 0.46, 1);
-        node.haloSprite.material.opacity = 0.26;
+        node.haloSprite.scale.set(0.44, 0.44, 1);
+        node.haloSprite.material.opacity = 0.22;
       }
     }
 
@@ -1651,10 +2146,18 @@ export class StarlightTreeScene {
     }
 
     if (hasActiveBurst) {
-      (this.burstGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
-      (this.burstGeo.attributes.aColor as THREE.BufferAttribute).needsUpdate = true;
-      (this.burstGeo.attributes.aSize as THREE.BufferAttribute).needsUpdate = true;
-      (this.burstGeo.attributes.aAlpha as THREE.BufferAttribute).needsUpdate = true;
+      (
+        this.burstGeo.attributes.position as THREE.BufferAttribute
+      ).needsUpdate = true;
+      (
+        this.burstGeo.attributes.aColor as THREE.BufferAttribute
+      ).needsUpdate = true;
+      (
+        this.burstGeo.attributes.aSize as THREE.BufferAttribute
+      ).needsUpdate = true;
+      (
+        this.burstGeo.attributes.aAlpha as THREE.BufferAttribute
+      ).needsUpdate = true;
     }
 
     this.renderer.render(this.scene, this.camera);
@@ -1662,7 +2165,9 @@ export class StarlightTreeScene {
 
   private syncViewportUniforms(): void {
     const mats = [
-      this.skyStarsMaterial,
+      this.skyDustStarsMaterial,
+      this.skyHeroStarsMaterial,
+      this.meteorHeadMaterial,
       this.trunkMaterial,
       this.boughParticlesMaterial,
       this.ribbonMaterial,
