@@ -56,11 +56,11 @@ export const GIFT_CONTENT: GiftContent = {
 
   openingLetter: {
     eyebrow: 'A WINTER NOTE · 2026',
-    salutation: 'Merry Christmas,',
+    salutation: 'Merry Christmas',
     paragraphs: [
-      '年末忙了一整年，趁著聖誕節，做了這棵小樹送給妳。',
-      '今晚什麼都不用多想，聽聽音樂，隨意轉轉看就好。',
-      '樹上掛了五張小卡片，都是這段時間想對妳說的話，有空的時候一張張慢慢打開吧。',
+      '親愛的念，趁著聖誕節，做了這顆小樹送給妳。',
+      '謝謝妳對我的好，讓我依靠，讓我能夠自信的繼續邁向我的人生目標',
+      '樹上掛了幾張小卡片！ 寫了一點我想對妳說的話！',
     ],
     senderName: '',
     closing: '青衫',
@@ -106,7 +106,7 @@ export const GIFT_CONTENT: GiftContent = {
       subtitle: 'HORIZON',
       body: [
         '新的一年即將開始，願妳所有的靈感都不必勉強就能自然流淌，所有用心投入的作品都能遇到真正懂它的人。',
-        '也希望往後還有很多個季節，能一起分享好看的展覽、好聽的歌，和剛剛好溫度的夜晚。',
+        '也希望往後還有很多個季節，能一起分享好玩的事，好聽的音樂，和妳與我的靈魂共鳴。',
       ],
     },
     {
@@ -128,7 +128,7 @@ export const GIFT_CONTENT: GiftContent = {
     title: '謝謝妳讀完每一張卡片',
     message:
       '這棵樹會一直在這裡亮著。願妳的這個冬天與往後的日子，都過得安穩、順心。',
-    signOff: 'Merry Christmas, always.',
+    signOff: 'Merry Christmas',
   },
 
   postcardDefaultQuote: '各自安穩，歲歲從容',
