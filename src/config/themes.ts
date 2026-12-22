@@ -8,6 +8,15 @@ export interface ThemePalette {
   bgBottom: string;
   accentHex: string;
   accentSoftHex: string;
+  /** Sculptural 3D tree materials */
+  boughHex: number;
+  boughEmissiveHex: number;
+  ribbonHex: number;
+  baublePrimaryHex: number;
+  baubleSecondaryHex: number;
+  baubleAccentHex: number;
+  keyLightHex: number;
+  rimLightHex: number;
   /** Three.js RGB triplets (0..1) */
   treeCoreRgb: [number, number, number];
   treeGoldRgb: [number, number, number];
@@ -29,13 +38,20 @@ export const THEMES: Record<ThemeId, ThemePalette> = {
     bgBottom: '#131829',
     accentHex: '#e8cfa0',
     accentSoftHex: 'rgba(232, 207, 160, 0.32)',
-    // Velvet pine undertones + warm champagne gold + soft candlelight amber
-    treeCoreRgb: [0.22, 0.39, 0.31],
-    treeGoldRgb: [0.95, 0.83, 0.62],
-    treeWarmRgb: [0.98, 0.72, 0.42],
-    ribbonRgb: [0.98, 0.89, 0.71],
-    starRgb: [1.0, 0.94, 0.80],
-    snowRgb: [0.94, 0.92, 0.88],
+    boughHex: 0x16382b,
+    boughEmissiveHex: 0x091b14,
+    ribbonHex: 0xf4d597,
+    baublePrimaryHex: 0xe6c17a, // Champagne gold
+    baubleSecondaryHex: 0xf5ead6, // Warm pearl
+    baubleAccentHex: 0xa63c3c, // Muted velvet burgundy
+    keyLightHex: 0xffe4b8,
+    rimLightHex: 0x9ec4ff,
+    treeCoreRgb: [0.18, 0.38, 0.29],
+    treeGoldRgb: [0.98, 0.86, 0.62],
+    treeWarmRgb: [1.0, 0.74, 0.42],
+    ribbonRgb: [1.0, 0.90, 0.68],
+    starRgb: [1.0, 0.95, 0.82],
+    snowRgb: [0.95, 0.93, 0.89],
     unreadOrnamentHex: 0xf7dfaa,
     readOrnamentHex: 0xd99b52,
     wishOrnamentHex: 0xf6c5b5,
@@ -48,9 +64,17 @@ export const THEMES: Record<ThemeId, ThemePalette> = {
     bgBottom: '#102230',
     accentHex: '#cfe6f2',
     accentSoftHex: 'rgba(207, 230, 242, 0.32)',
-    treeCoreRgb: [0.24, 0.46, 0.50],
-    treeGoldRgb: [0.83, 0.93, 0.98],
-    treeWarmRgb: [0.64, 0.92, 0.85],
+    boughHex: 0x173742,
+    boughEmissiveHex: 0x0a1c24,
+    ribbonHex: 0xd4eefc,
+    baublePrimaryHex: 0xd9edf8, // Frosted silver
+    baubleSecondaryHex: 0x96d9d0, // Pale aurora mint
+    baubleAccentHex: 0x5c8ab5, // Glacier blue
+    keyLightHex: 0xdcf4ff,
+    rimLightHex: 0x80f0d8,
+    treeCoreRgb: [0.22, 0.45, 0.50],
+    treeGoldRgb: [0.85, 0.95, 1.0],
+    treeWarmRgb: [0.64, 0.94, 0.87],
     ribbonRgb: [0.90, 0.97, 1.0],
     starRgb: [0.96, 0.99, 1.0],
     snowRgb: [0.90, 0.96, 1.0],
@@ -66,9 +90,17 @@ export const THEMES: Record<ThemeId, ThemePalette> = {
     bgBottom: '#211524',
     accentHex: '#f0c8c0',
     accentSoftHex: 'rgba(240, 200, 192, 0.34)',
-    treeCoreRgb: [0.42, 0.27, 0.34],
-    treeGoldRgb: [0.97, 0.80, 0.76],
-    treeWarmRgb: [0.98, 0.85, 0.68],
+    boughHex: 0x302130,
+    boughEmissiveHex: 0x180f19,
+    ribbonHex: 0xf7cfc6,
+    baublePrimaryHex: 0xebb5ab, // Rose gold
+    baubleSecondaryHex: 0xfaf0e8, // Warm ivory pearl
+    baubleAccentHex: 0xe3c388, // Soft champagne
+    keyLightHex: 0xffe2da,
+    rimLightHex: 0xd6b0ff,
+    treeCoreRgb: [0.38, 0.25, 0.34],
+    treeGoldRgb: [0.98, 0.80, 0.76],
+    treeWarmRgb: [0.99, 0.86, 0.68],
     ribbonRgb: [1.0, 0.88, 0.85],
     starRgb: [1.0, 0.93, 0.90],
     snowRgb: [0.98, 0.93, 0.94],
