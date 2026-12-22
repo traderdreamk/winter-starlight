@@ -55,12 +55,12 @@ export const GIFT_CONTENT: GiftContent = {
   touchPromptHint: '輕觸螢幕，拆開這份冬夜祝福',
 
   openingLetter: {
-    eyebrow: 'A WINTER NOTE · FOR 一念',
-    salutation: 'Merry Christmas, 一念',
+    eyebrow: 'A WINTER NOTE · 2026',
+    salutation: 'Merry Christmas,',
     paragraphs: [
-      '十二月的空氣慢慢冷了下來，想在這個特別的冬夜裡，替妳點亮一棵只屬於妳的聖誕樹。',
-      '平常的妳總是在替世界打磨光影、比例與色彩，今晚換我把這片安靜的星光交給妳——不必趕進度，也不必思考任何構圖，只要慢慢看、慢慢收下就好。',
-      '樹梢上還掛了幾張寫給妳的小卡片，每一顆微微發亮的光點裡，都藏著一句我想對妳說的話。',
+      '年末忙了一整年，趁著聖誕節，做了這棵小樹送給妳。',
+      '今晚什麼都不用多想，聽聽音樂，隨意轉轉看就好。',
+      '樹上掛了五張小卡片，都是這段時間想對妳說的話，有空的時候一張張慢慢打開吧。',
     ],
     senderName: '',
     closing: '青衫',
@@ -124,13 +124,13 @@ export const GIFT_CONTENT: GiftContent = {
   ],
 
   finaleWhisper: {
-    eyebrow: 'ALL STARS LIT · 隱藏祝福已點亮',
-    title: '一念，謝謝妳把每一張卡片都讀完了',
+    eyebrow: 'ALL STARS LIT · 2026.12.25',
+    title: '謝謝妳讀完每一張卡片',
     message:
-      '這棵樹上的每一點微光，都是為妳而亮的。願妳的 2026 聖誕夜與往後的每一天，都像此刻一樣溫柔發光。',
+      '這棵樹會一直在這裡亮著。願妳的這個冬天與往後的日子，都過得安穩、順心。',
     signOff: 'Merry Christmas, always.',
   },
 
   postcardDefaultQuote: '各自安穩，歲歲從容',
-  postcardFooter: 'WINTER STARLIGHT · FOR 一念',
+  postcardFooter: 'WINTER STARLIGHT · 2026.12.25',
 };
