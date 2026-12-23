@@ -58,9 +58,9 @@ export const GIFT_CONTENT: GiftContent = {
     eyebrow: 'A WINTER NOTE · 2026',
     salutation: 'Merry Christmas',
     paragraphs: [
-      '親愛的念，趁著聖誕節，做了這顆小樹送給妳。',
-      '謝謝妳對我的好，讓我依靠，讓我能夠自信的繼續邁向我的人生目標',
-      '樹上掛了幾張小卡片！ 寫了一點我想對妳說的話！',
+      'Dear 念，趁著聖誕節，做了這棵小樹送給妳。',
+      '謝謝妳這段時間的陪伴與傾聽，讓我能夠自信地繼續邁向我的人生目標。',
+      '樹上掛了幾張小卡片，寫了一點我想對妳說的話。',
     ],
     senderName: '',
     closing: '青衫',
@@ -96,7 +96,7 @@ export const GIFT_CONTENT: GiftContent = {
       subtitle: 'MEMORY',
       body: [
         '謝謝今年出現在我生活裡的每一個片段——無論是輕鬆的閒聊、偶爾的默契，還是那些看似平凡卻讓人心情變好的瞬間。',
-        '因為有妳，這一年回頭看的時候，充滿了回憶與幸福。',
+        '因為有妳，這一年回頭看的時候，充滿了回憶與溫暖。',
       ],
     },
     {
