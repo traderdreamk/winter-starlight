@@ -170,7 +170,7 @@ export const HudControls: React.FC<HudControlsProps> = ({
 
       <footer className="hud-bottom">
         <p className="hud-gesture-tip">
-          每點亮一張卡片，樹就為妳更亮一分 · 雙擊樹頂星有彩蛋
+          每點亮一張卡片，樹就為妳更亮一分
         </p>
 
         <div className="hud-bottom-bar">

@@ -1137,14 +1137,13 @@ export class StarlightTreeScene {
       const slot = this.findFreeBurstSlot();
       if (!slot) break;
       const t = (i / count) * Math.PI * 2;
-      const hx = 16 * Math.pow(Math.sin(t), 3);
-      const hy =
-        13 * Math.cos(t) -
-        5 * Math.cos(2 * t) -
-        2 * Math.cos(3 * t) -
-        Math.cos(4 * t);
+      const starRadius = 0.85 + 0.55 * Math.cos(8 * t);
       slot.pos.copy(origin);
-      slot.vel.set(hx * 0.085, hy * 0.085, (Math.random() - 0.5) * 0.45);
+      slot.vel.set(
+        Math.cos(t) * starRadius * 1.15,
+        Math.sin(t) * starRadius * 1.15,
+        (Math.random() - 0.5) * 0.45
+      );
       slot.life = 0;
       slot.maxLife = 2.4 + Math.random() * 0.8;
       slot.size = 54 + Math.random() * 40;
